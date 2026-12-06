@@ -1,0 +1,10 @@
+# Images to trace, in order (keys . and , switch between them)
+# <file in data/cryoem>   <nm per pixel, from the 50 nm scale bar>
+paper_fig3.png      0.357
+ke2020_fig1b_1.png  1.000
+ke2020_fig1b_2.png  1.000
+ke2020_fig1b_3.png  1.000
+ke2020_fig1b_4.png  1.000
+ke2020_ed2c_1.png   0.926
+ke2020_ed2c_2.png   0.926
+ke2020_ed2c_3.png   0.926

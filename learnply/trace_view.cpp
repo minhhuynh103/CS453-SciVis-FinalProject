@@ -15,6 +15,13 @@ bool TraceImage::load(const char* path)
 		return false;
 	}
 
+	if (tex)  // replacing an earlier image
+	{
+		GLuint old = tex;
+		glDeleteTextures(1, &old);
+		tex = 0;
+	}
+
 	GLuint id = 0;
 	glGenTextures(1, &id);
 	glBindTexture(GL_TEXTURE_2D, id);
