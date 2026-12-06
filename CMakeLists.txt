@@ -17,6 +17,7 @@ set(SOURCES
     ${SRC}/outline.cpp
     ${SRC}/trace_view.cpp
     ${SRC}/ellipse_fit.cpp
+    ${SRC}/virion_set.cpp
     ${SRC}/shape_model.cpp
     ${SRC}/inflate.cpp
     ${SRC}/spikes.cpp
@@ -39,6 +40,7 @@ set(HEADERS
     ${SRC}/outline.h
     ${SRC}/trace_view.h
     ${SRC}/ellipse_fit.h
+    ${SRC}/virion_set.h
     ${SRC}/shape_model.h
     ${SRC}/inflate.h
     ${SRC}/spikes.h

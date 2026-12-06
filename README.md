@@ -43,12 +43,22 @@ Workflow per virion: click around the outer edge of the membrane, press `b`, pre
 
 Outlines are stored in image pixels (x right, y down), one file per image. Only closed outlines are saved. Spike directions are computed from the outline centroid outward.
 
+## Step 2: ellipse fit and alignment
+
+Press `g` to cycle through the views (the fit table is printed in the console):
+
+1. **Ellipse fits**: every traced virion with its fitted ellipse (blue), major axis and foci, at the same nm scale.
+2. **Aligned outlines**: all outlines moved so the ellipse center is at the origin and the major axis is horizontal.
+3. Off.
+
+How it works (`ellipse_fit.cpp`, `virion_set.cpp`): every `*_outlines.txt` listed in `images.txt` is loaded and converted to nm (y up) with that image's scale, each outline is resampled to 200 evenly spaced points, and an ellipse is fitted by minimizing Eq. 2 of the paper (two focal points + semi-major length, L2 regularizer, gradient descent). The paper's initialization (foci at +-amax/2 on the x axis) is also tried rotated by 45, 90 and 135 degrees, and the best fit is kept. Outlines and spikes are then translated by -center and rotated by -theta.
+
 ## Pipeline and code
 
 | Step | What it does | Files | Owner |
 |---|---|---|---|
 | 1. Trace outlines | Click around 5-10 virions on a cryo-EM image, mark spikes | `learnply/outline.h/.cpp`, `learnply/trace_view.h/.cpp` | Minh |
-| 2. Fit and align | Fit an ellipse to each outline, rotate them into the same position | `learnply/ellipse_fit.h/.cpp` | Minh |
+| 2. Fit and align | Fit an ellipse to each outline, rotate them into the same position | `learnply/ellipse_fit.h/.cpp`, `learnply/virion_set.h/.cpp` | Minh |
 | 3. Learn the shape | Per-angle statistics, sample new outlines | `learnply/shape_model.h/.cpp` | Minh |
 | 4. Inflate to 3D | Mask + Gaussian cascade height field, 3D mesh | `learnply/inflate.h/.cpp` | Minh |
 | 5. Place spikes | Sphere baseline, spacing and direction rules, overlap checks | `learnply/spikes.h/.cpp` | Husain |
