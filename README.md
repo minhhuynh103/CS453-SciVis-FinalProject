@@ -1,0 +1,44 @@
+# Shape and Spike Visualization of SARS-CoV-2
+
+CS 453/553 Scientific Visualization term project (Option 2), by Minh Huynh and Husain Altaqi.
+
+We implement part of Nguyen et al., *Modeling in the Time of COVID-19: Statistical and Rule-based Mesoscale Models*, IEEE TVCG 27(2), 2021. Starting from virus outlines traced on 2D cryo-EM images, we build 3D virion shapes and place spike proteins on their surface.
+
+Built on the course OpenGL framework (learnply, from Project 3).
+
+## Build and run
+
+Windows (Visual Studio), in a Developer PowerShell from this folder:
+
+```powershell
+cmake -S . -B build -A x64
+start build\SciVis.slnx
+```
+
+Press **F5**. Command arguments are set in **learnply > Properties > Debugging > Command Arguments** (default: `data/fun_shapes/simple_quad.ply`). freeglut and GLEW are in `libraries/`.
+
+Mac/Linux (freeglut and GLEW installed):
+
+```bash
+cmake -S . -B build && cmake --build build
+./build/learnply data/fun_shapes/simple_quad.ply
+```
+
+## Pipeline and code
+
+| Step | What it does | Files | Owner |
+|---|---|---|---|
+| 1. Trace outlines | Click around 5-10 virions on a cryo-EM image, mark spikes | `learnply/outline.h/.cpp` | Minh |
+| 2. Fit and align | Fit an ellipse to each outline, rotate them into the same position | `learnply/ellipse_fit.h/.cpp` | Minh |
+| 3. Learn the shape | Per-angle statistics, sample new outlines | `learnply/shape_model.h/.cpp` | Minh |
+| 4. Inflate to 3D | Mask + Gaussian cascade height field, 3D mesh | `learnply/inflate.h/.cpp` | Minh |
+| 5. Place spikes | Sphere baseline, spacing and direction rules, overlap checks | `learnply/spikes.h/.cpp` | Husain |
+| Viewer | Keys, picking, drawing, color maps | `learnply/learnply.cpp` | Both |
+
+The Project 1-3 code (`project1/2/3.cpp`, `ibfv.cpp`) is still here because `learnply.cpp` uses it; we reuse its picking, contour and color-map code.
+
+## Data
+
+- `data/cryoem/`: cryo-EM images of SARS-CoV-2 (Ke et al., Nature 2020) and our traced outlines.
+- `data/fun_shapes/simple_quad.ply`: small test mesh to start the viewer.
+- Published model for comparison: KAUST NanoVis, https://nanovis.kaust.edu.sa/sars-cov-2-virus-model
