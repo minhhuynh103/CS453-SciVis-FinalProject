@@ -26,6 +26,7 @@
 #include "project3.h"
 #include "outline.h"
 #include "trace_view.h"
+#include "virion_set.h"
 
 #ifdef _WIN32
 #include <direct.h>
@@ -46,7 +47,13 @@ std::string outline_file;    // <image>_outlines.txt, next to the image
 std::vector<std::pair<std::string, double>> trace_list;  // images + nm/pixel, from data/cryoem/images.txt
 int trace_index = -1;        // position of the current image in trace_list
 
+// Step 2: fitted and aligned virions
+VirionSet virion_set;
+int align_view = 0;          // 'g': 0 off, 1 ellipse fits, 2 aligned outlines
+
 void loadTraceList();
+std::string outlineFileFor(const std::string& imagePath);
+void showAlignment();
 bool openTraceImage(const std::string& path);
 void switchTraceImage(int step);
 IBFV* ibfv = NULL;
@@ -165,7 +172,8 @@ int main(int argc, char* argv[])
 		"Trace (2nd argument = cryo-EM image):\n"
 		"      o trace mode on/off (left click = add point) | k outline points / spike marks\n"
 		"      b close outline, start next | u undo | m set nm per pixel | w save | l load | i list outlines\n"
-		"      . next image | , previous image (images listed in data/cryoem/images.txt; switching saves first)\n\n");
+		"      . next image | , previous image (images listed in data/cryoem/images.txt; switching saves first)\n"
+		"Align: g cycle views: ellipse fits -> aligned outlines -> off (prints the fit table)\n\n");
 
 	/*initialize scalar field topology*/
 	stopo = new ScalarTopology(poly);
@@ -647,6 +655,18 @@ void keyboard(unsigned char key, int x, int y)
 		outlines.printSummary();
 		break;
 
+	/* ---- Step 2: ellipse fit and alignment ---- */
+	case 'g': // cycle: ellipse fits -> aligned outlines -> off
+		align_view = (align_view + 1) % 3;
+		if (align_view == 1)
+			showAlignment();
+		if (align_view > 0) trace_mode = false;
+		std::cout << (align_view == 1 ? "View: ellipse fits (orange = traced, blue = ellipse, green = spikes)"
+			: align_view == 2 ? "View: all outlines aligned (center at 0, major axis horizontal)"
+			: "Alignment view off") << std::endl;
+		glutPostRedisplay();
+		break;
+
 	default:
 		glutPostRedisplay();
 		break;
@@ -918,6 +938,28 @@ void display(void)
 
 	//std::cout << "Display Called!" << std::endl;
 
+	// Step 2: ellipse fits / aligned outlines
+	if (align_view > 0 && !virion_set.virions.empty())
+	{
+		double R = poly->radius, cx = poly->center.entry[0], cy = poly->center.entry[1];
+		double rmax = virion_set.maxRadius();
+		if (align_view == 1)
+		{
+			int n = (int)virion_set.virions.size();
+			int cols = (n <= 4) ? n : (n + 1) / 2;
+			double cell = 1.9 * R / cols;
+			virion_set.drawFits(cx, cy, cell, 0.46 * cell / rmax);
+		}
+		else
+			virion_set.drawAligned(cx, cy, 0.85 * R / rmax);
+
+		glFlush();
+		glutSwapBuffers();
+		glFinish();
+		CHECK_GL_ERROR();
+		return;
+	}
+
 	// Step 1: tracing view = cryo-EM image + outlines, nothing else
 	if (trace_mode)
 	{
@@ -1031,11 +1073,7 @@ bool openTraceImage(const std::string& path)
 			outlines.nmPerPixel = trace_list[i].second;
 		}
 
-	size_t dot = path.find_last_of('.');
-	size_t slash = path.find_last_of("/\\");
-	std::string stem = (dot == std::string::npos || (slash != std::string::npos && dot < slash))
-		? path : path.substr(0, dot);
-	outline_file = stem + "_outlines.txt";
+	outline_file = outlineFileFor(path);
 
 	std::ifstream existing(outline_file);
 	if (existing.good())
@@ -1069,4 +1107,43 @@ void switchTraceImage(int step)
 	std::cout << "\nImage " << (next + 1) << " of " << n << std::endl;
 	openTraceImage(trace_list[next].first);
 	glutPostRedisplay();
+}
+
+// data/cryoem/x.png -> data/cryoem/x_outlines.txt
+std::string outlineFileFor(const std::string& path)
+{
+	size_t dot = path.find_last_of('.');
+	size_t slash = path.find_last_of("/\\");
+	std::string stem = (dot == std::string::npos || (slash != std::string::npos && dot < slash))
+		? path : path.substr(0, dot);
+	return stem + "_outlines.txt";
+}
+
+/******************************************************************************
+Step 2: fit an ellipse to every traced virion and align them
+******************************************************************************/
+
+void showAlignment()
+{
+	// keep what is being traced right now
+	if (outlines.closedCount() > 0 && !outline_file.empty())
+		outlines.save(outline_file);
+
+	if (trace_list.empty()) loadTraceList();
+	std::vector<std::string> files;
+	for (const auto& entry : trace_list)
+	{
+		std::string f = outlineFileFor(entry.first);
+		std::ifstream test(f);
+		if (test.good()) files.push_back(f);
+	}
+	int n = virion_set.load(files);
+	if (n == 0)
+	{
+		std::cout << "No traced outlines found. Trace some first (keys o, b, w)." << std::endl;
+		align_view = 0;
+		return;
+	}
+	virion_set.fitAndAlign();
+	virion_set.printTable();
 }
