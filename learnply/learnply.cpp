@@ -22,8 +22,17 @@
 #include "project1.h"
 #include "project2.h"
 #include "project3.h"
+#include "outline.h"
+#include "trace_view.h"
 
 Polyhedron* poly = NULL;
+
+// Step 1: tracing virion outlines on a cryo-EM image
+OutlineSet outlines;
+TraceImage trace_image;
+bool trace_mode = false;    // 'o': show the image, left click adds outline points
+bool trace_spikes = false;  // 'k': left click marks spikes instead
+const char* outline_file = "data/cryoem/outlines.txt";
 IBFV* ibfv = NULL;
 ScalarTopology* stopo = NULL;
 
@@ -124,7 +133,10 @@ int main(int argc, char* argv[])
 	printf("\nKeys: 1 solid | 2 wireframe | 3 IBFV (.ply field; photo as noise if given) | v toggle singularities\n"
 		"      e Sobel field + noise | E Sobel field + image | t across/along edges | [ ] Sobel threshold\n"
 		"      p pick-streamline mode (left click = seed) | z clear streamlines | x separatrices | a evenly-spaced streamlines\n"
-		"      r reset view | Esc quit\n\n");
+		"      r reset view | Esc quit\n"
+		"Trace (2nd argument = cryo-EM image):\n"
+		"      o trace mode on/off (left click = add point) | k outline points / spike marks\n"
+		"      b close outline, start next | u undo | m set nm per pixel | w save | l load | i list outlines\n\n");
 
 	/*initialize scalar field topology*/
 	stopo = new ScalarTopology(poly);
@@ -143,7 +155,14 @@ int main(int argc, char* argv[])
 
 	/*initialize openGL*/
 	init();
-	
+
+	/*cryo-EM image for tracing (needs the GL context, so after init)*/
+	if (ibfv_image && trace_image.load(ibfv_image))
+	{
+		trace_image.place(poly->center.entry[0], poly->center.entry[1], 0.95 * poly->radius);
+		outlines.imagePath = ibfv_image;
+	}
+
 	/*the render function and callback registration*/
 	glutKeyboardFunc(keyboard);
 	glutDisplayFunc(display);
@@ -549,6 +568,52 @@ void keyboard(unsigned char key, int x, int y)
 		glutPostRedisplay();
 	}
 	break;
+	/* ---- Step 1: tracing ---- */
+	case 'o': // trace mode on/off
+		if (!trace_image.loaded()) {
+			std::cout << "No trace image. Run with an image as the 2nd argument, e.g.\n"
+				"  data/fun_shapes/simple_quad.ply data/cryoem/paper_fig3.png" << std::endl;
+			break;
+		}
+		trace_mode = !trace_mode;
+		if (trace_mode) {
+			pick_streamline = false;
+			mat_ident(rotmat);  // tracing works on the flat image: reset rotation
+		}
+		std::cout << "Trace mode " << (trace_mode ? "ON: left click adds " : "OFF")
+			<< (trace_mode ? (trace_spikes ? "spike marks" : "outline points") : "") << std::endl;
+		glutPostRedisplay();
+		break;
+	case 'k': // click adds outline points or spike marks
+		trace_spikes = !trace_spikes;
+		std::cout << "Left click now adds " << (trace_spikes ? "spike marks" : "outline points") << std::endl;
+		break;
+	case 'b': // close the current outline; the next click starts a new one
+		outlines.closeOutline();
+		glutPostRedisplay();
+		break;
+	case 'u': // undo last point (or spike mark)
+		outlines.undo(trace_spikes);
+		glutPostRedisplay();
+		break;
+	case 'm': // image scale
+	{
+		std::cout << "Enter nm per pixel (scale bar length in nm / its length in pixels): ";
+		std::cin >> outlines.nmPerPixel;
+		std::cout << "Scale set to " << outlines.nmPerPixel << " nm/pixel" << std::endl;
+	}
+	break;
+	case 'w': // save outlines
+		outlines.save(outline_file);
+		break;
+	case 'l': // load outlines
+		outlines.load(outline_file);
+		glutPostRedisplay();
+		break;
+	case 'i': // list outlines
+		outlines.printSummary();
+		break;
+
 	default:
 		glutPostRedisplay();
 		break;
@@ -607,6 +672,25 @@ Callback function for mouse clicks
 void mouse(int button, int state, int x, int y) {
 
 	int key = glutGetModifiers();
+
+	// tracing: left click adds an outline point or a spike mark on the image
+	if (trace_mode && button == GLUT_LEFT_BUTTON && key == 0) {
+		if (state == GLUT_UP) {
+			double wx, wy;
+			if (pickWorldPoint(x, y, wx, wy)) {
+				icVector2 px = trace_image.worldToImage(wx, wy);
+				if (trace_image.inside(px)) {
+					if (trace_spikes)
+						outlines.addSpike(px.x, px.y);
+					else
+						outlines.addPoint(px.x, px.y);
+				}
+			}
+			glutPostRedisplay();
+		}
+		mouse_mode = -1;
+		return;
+	}
 
 	// streamline picking
 	if (pick_streamline && button == GLUT_LEFT_BUTTON && key == 0) {
@@ -800,6 +884,20 @@ void display(void)
 	set_scene(GL_RENDER, poly);
 
 	//std::cout << "Display Called!" << std::endl;
+
+	// Step 1: tracing view = cryo-EM image + outlines, nothing else
+	if (trace_mode)
+	{
+		trace_image.draw();
+		outlines.draw([](const icVector2& p) { return trace_image.imageToWorld(p); },
+			9.0 * trace_image.worldPerPixel());
+
+		glFlush();
+		glutSwapBuffers();
+		glFinish();
+		CHECK_GL_ERROR();
+		return;
+	}
 
 	switch (display_mode)
 	{

@@ -15,6 +15,7 @@ set(SOURCES
     ${SRC}/project2.cpp
     ${SRC}/project3.cpp
     ${SRC}/outline.cpp
+    ${SRC}/trace_view.cpp
     ${SRC}/ellipse_fit.cpp
     ${SRC}/shape_model.cpp
     ${SRC}/inflate.cpp
@@ -36,6 +37,7 @@ set(HEADERS
     ${SRC}/project2.h
     ${SRC}/project3.h
     ${SRC}/outline.h
+    ${SRC}/trace_view.h
     ${SRC}/ellipse_fit.h
     ${SRC}/shape_model.h
     ${SRC}/inflate.h
@@ -105,6 +107,6 @@ if(MSVC)
     set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT learnply)
     set_target_properties(learnply PROPERTIES
         VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-        VS_DEBUGGER_COMMAND_ARGUMENTS "data/fun_shapes/simple_quad.ply"
+        VS_DEBUGGER_COMMAND_ARGUMENTS "data/fun_shapes/simple_quad.ply data/cryoem/paper_fig3.png"
     )
 endif()

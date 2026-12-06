@@ -15,20 +15,38 @@ cmake -S . -B build -A x64
 start build\SciVis.slnx
 ```
 
-Press **F5**. Command arguments are set in **learnply > Properties > Debugging > Command Arguments** (default: `data/fun_shapes/simple_quad.ply`). freeglut and GLEW are in `libraries/`.
+Press **F5**. Command arguments are set in **learnply > Properties > Debugging > Command Arguments** (default: `data/fun_shapes/simple_quad.ply data/cryoem/paper_fig3.png`). The second argument is the cryo-EM image to trace on. freeglut and GLEW are in `libraries/`.
 
 Mac/Linux (freeglut and GLEW installed):
 
 ```bash
 cmake -S . -B build && cmake --build build
-./build/learnply data/fun_shapes/simple_quad.ply
+./build/learnply data/fun_shapes/simple_quad.ply data/cryoem/paper_fig3.png
 ```
+
+## Step 1: tracing outlines
+
+Run with a cryo-EM image as the second argument, then press `o`.
+
+| Key | What it does |
+|---|---|
+| o | Trace mode on/off (shows the image; left click adds a point) |
+| k | Switch left click between outline points and spike marks |
+| b | Close the current outline; the next click starts a new virion |
+| u | Undo the last point (or spike mark, in spike mode) |
+| m | Set the image scale in nm per pixel (typed in the console) |
+| w / l | Save / load `data/cryoem/outlines.txt` |
+| i | List the outlines in the console |
+
+Workflow per virion: click around the membrane, press `b`, press `k`, click each visible spike, press `k` again. When all virions are done, press `w`.
+
+Outlines are stored in image pixels (x right, y down). Only closed outlines are saved. Spike directions are computed from the outline centroid outward.
 
 ## Pipeline and code
 
 | Step | What it does | Files | Owner |
 |---|---|---|---|
-| 1. Trace outlines | Click around 5-10 virions on a cryo-EM image, mark spikes | `learnply/outline.h/.cpp` | Minh |
+| 1. Trace outlines | Click around 5-10 virions on a cryo-EM image, mark spikes | `learnply/outline.h/.cpp`, `learnply/trace_view.h/.cpp` | Minh |
 | 2. Fit and align | Fit an ellipse to each outline, rotate them into the same position | `learnply/ellipse_fit.h/.cpp` | Minh |
 | 3. Learn the shape | Per-angle statistics, sample new outlines | `learnply/shape_model.h/.cpp` | Minh |
 | 4. Inflate to 3D | Mask + Gaussian cascade height field, 3D mesh | `learnply/inflate.h/.cpp` | Minh |
@@ -40,5 +58,6 @@ The Project 1-3 code (`project1/2/3.cpp`, `ibfv.cpp`) is still here because `lea
 ## Data
 
 - `data/cryoem/`: cryo-EM images of SARS-CoV-2 (Ke et al., Nature 2020) and our traced outlines.
+- `data/cryoem/paper_fig3.png`: test image, the cryo-EM panel of Fig. 3 in Nguyen et al. 2021 (CC BY 4.0). It already shows the paper's own annotations, so use it for testing; scale bar 50 nm = 140 px (0.357 nm/pixel).
 - `data/fun_shapes/simple_quad.ply`: small test mesh to start the viewer.
 - Published model for comparison: KAUST NanoVis, https://nanovis.kaust.edu.sa/sars-cov-2-virus-model
