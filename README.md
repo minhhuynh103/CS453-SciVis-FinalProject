@@ -15,7 +15,7 @@ cmake -S . -B build -A x64
 start build\SciVis.slnx
 ```
 
-Press **F5**. Command arguments are set in **learnply > Properties > Debugging > Command Arguments** (default: `data/fun_shapes/simple_quad.ply data/cryoem/paper_fig3.png`). The second argument is the cryo-EM image to trace on. freeglut and GLEW are in `libraries/`.
+Press **F5**. You can also open the folder directly (**File > Open > Folder**), pick **learnply.exe** as the startup item and press F5. With no arguments the program loads `data/fun_shapes/simple_quad.ply` and the test image `data/cryoem/paper_fig3.png`, and it always runs from the project folder. Command arguments are set in **learnply > Properties > Debugging > Command Arguments** (default: `data/fun_shapes/simple_quad.ply data/cryoem/paper_fig3.png`). The second argument is the cryo-EM image to trace on. freeglut and GLEW are in `libraries/`.
 
 Mac/Linux (freeglut and GLEW installed):
 

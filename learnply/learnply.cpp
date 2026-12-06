@@ -25,6 +25,14 @@
 #include "outline.h"
 #include "trace_view.h"
 
+#ifdef _WIN32
+#include <direct.h>
+#define CHDIR _chdir
+#else
+#include <unistd.h>
+#define CHDIR chdir
+#endif
+
 Polyhedron* poly = NULL;
 
 // Step 1: tracing virion outlines on a cryo-EM image
@@ -110,19 +118,31 @@ Main program.
 
 int main(int argc, char* argv[])
 {
-	if (argc < 2)
-	{
-		printf("Usage: learnply <file>\n");
-		return 1;
-	}
-	// did we include second argument
-	else if (argc == 3) { 
-		ibfv_image = argv[2];
-	}
+	// Run from the project folder, so data/... paths work no matter how the
+	// program is started (Visual Studio "Open Folder", the .slnx, or a terminal)
+#ifdef SCIVIS_ROOT
+	if (CHDIR(SCIVIS_ROOT) != 0)
+		printf("Could not switch to the project folder %s\n", SCIVIS_ROOT);
+#endif
 
+	// Defaults when no arguments are given: test mesh + test cryo-EM image
+	const char* mesh_file = "data/fun_shapes/simple_quad.ply";
+	static char default_image[] = "data/cryoem/paper_fig3.png";
+	ibfv_image = default_image;
+	if (argc >= 2)
+		mesh_file = argv[1];
+	if (argc >= 3)
+		ibfv_image = argv[2];
+	else if (argc == 2)
+		ibfv_image = NULL;  // a mesh alone, as in Project 3
 
 	/*load mesh from ply file*/
-	FILE* this_file = fopen(argv[1], "r");
+	FILE* this_file = fopen(mesh_file, "r");
+	if (!this_file)
+	{
+		printf("Could not open %s\nUsage: learnply <mesh.ply> [image]\n", mesh_file);
+		return 1;
+	}
 	poly = new Polyhedron(this_file);
 	
 	
