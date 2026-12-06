@@ -46,6 +46,9 @@ set(HEADERS
 
 add_executable(learnply ${SOURCES} ${HEADERS})
 
+# the program switches to this folder at startup, so data/... paths always work
+target_compile_definitions(learnply PRIVATE "SCIVIS_ROOT=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
+
 set(STB_INCLUDE ${CMAKE_CURRENT_SOURCE_DIR}/libraries/stb)
 
 if(WIN32)
