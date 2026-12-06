@@ -3,6 +3,8 @@
 #include <math.h>
 #include <string.h>
 #include <fstream>
+#include <sstream>
+#include <string>
 #include <vector>
 #include <algorithm>
 
@@ -40,7 +42,13 @@ OutlineSet outlines;
 TraceImage trace_image;
 bool trace_mode = false;    // 'o': show the image, left click adds outline points
 bool trace_spikes = false;  // 'k': left click marks spikes instead
-const char* outline_file = "data/cryoem/outlines.txt";
+std::string outline_file;    // <image>_outlines.txt, next to the image
+std::vector<std::pair<std::string, double>> trace_list;  // images + nm/pixel, from data/cryoem/images.txt
+int trace_index = -1;        // position of the current image in trace_list
+
+void loadTraceList();
+bool openTraceImage(const std::string& path);
+void switchTraceImage(int step);
 IBFV* ibfv = NULL;
 ScalarTopology* stopo = NULL;
 
@@ -156,7 +164,8 @@ int main(int argc, char* argv[])
 		"      r reset view | Esc quit\n"
 		"Trace (2nd argument = cryo-EM image):\n"
 		"      o trace mode on/off (left click = add point) | k outline points / spike marks\n"
-		"      b close outline, start next | u undo | m set nm per pixel | w save | l load | i list outlines\n\n");
+		"      b close outline, start next | u undo | m set nm per pixel | w save | l load | i list outlines\n"
+		"      . next image | , previous image (images listed in data/cryoem/images.txt; switching saves first)\n\n");
 
 	/*initialize scalar field topology*/
 	stopo = new ScalarTopology(poly);
@@ -177,11 +186,9 @@ int main(int argc, char* argv[])
 	init();
 
 	/*cryo-EM image for tracing (needs the GL context, so after init)*/
-	if (ibfv_image && trace_image.load(ibfv_image))
-	{
-		trace_image.place(poly->center.entry[0], poly->center.entry[1], 0.95 * poly->radius);
-		outlines.imagePath = ibfv_image;
-	}
+	loadTraceList();
+	if (ibfv_image)
+		openTraceImage(ibfv_image);
 
 	/*the render function and callback registration*/
 	glutKeyboardFunc(keyboard);
@@ -624,11 +631,17 @@ void keyboard(unsigned char key, int x, int y)
 	}
 	break;
 	case 'w': // save outlines
-		outlines.save(outline_file);
+		if (!outline_file.empty()) outlines.save(outline_file);
 		break;
 	case 'l': // load outlines
-		outlines.load(outline_file);
+		if (!outline_file.empty()) outlines.load(outline_file);
 		glutPostRedisplay();
+		break;
+	case '.': // next image (saves the current outlines first)
+		switchTraceImage(+1);
+		break;
+	case ',': // previous image
+		switchTraceImage(-1);
 		break;
 	case 'i': // list outlines
 		outlines.printSummary();
@@ -972,4 +985,88 @@ void display(void)
 	glFinish();
 
 	CHECK_GL_ERROR();
+}
+
+
+/******************************************************************************
+Step 1: list of images to trace, one outline file per image
+******************************************************************************/
+
+// data/cryoem/images.txt: one "<file> <nm per pixel>" per line, # for comments
+void loadTraceList()
+{
+	trace_list.clear();
+	std::ifstream in("data/cryoem/images.txt");
+	std::string line;
+	while (std::getline(in, line))
+	{
+		if (line.empty() || line[0] == '#') continue;
+		std::istringstream ls(line);
+		std::string file;
+		double nm = 0.0;
+		if (ls >> file)
+		{
+			ls >> nm;
+			trace_list.push_back(std::make_pair("data/cryoem/" + file, nm));
+		}
+	}
+	if (!trace_list.empty())
+		std::cout << trace_list.size() << " images in data/cryoem/images.txt" << std::endl;
+}
+
+bool openTraceImage(const std::string& path)
+{
+	if (!trace_image.load(path.c_str()))
+		return false;
+	trace_image.place(poly->center.entry[0], poly->center.entry[1], 0.95 * poly->radius);
+
+	outlines.clear();
+	outlines.imagePath = path;
+	outlines.nmPerPixel = 0.0;
+	trace_index = -1;
+	for (size_t i = 0; i < trace_list.size(); i++)
+		if (trace_list[i].first == path)
+		{
+			trace_index = (int)i;
+			outlines.nmPerPixel = trace_list[i].second;
+		}
+
+	size_t dot = path.find_last_of('.');
+	size_t slash = path.find_last_of("/\\");
+	std::string stem = (dot == std::string::npos || (slash != std::string::npos && dot < slash))
+		? path : path.substr(0, dot);
+	outline_file = stem + "_outlines.txt";
+
+	std::ifstream existing(outline_file);
+	if (existing.good())
+	{
+		existing.close();
+		double nm = outlines.nmPerPixel;
+		outlines.load(outline_file);
+		outlines.imagePath = path;
+		if (outlines.nmPerPixel <= 0.0) outlines.nmPerPixel = nm;
+	}
+
+	std::cout << "Outlines file: " << outline_file;
+	if (outlines.nmPerPixel > 0.0) std::cout << "  (" << outlines.nmPerPixel << " nm/pixel)";
+	else std::cout << "  (scale not set: press m)";
+	std::cout << std::endl;
+	return true;
+}
+
+void switchTraceImage(int step)
+{
+	if (trace_list.empty())
+	{
+		std::cout << "No images listed in data/cryoem/images.txt" << std::endl;
+		return;
+	}
+	if (outlines.closedCount() > 0 && !outline_file.empty())
+		outlines.save(outline_file);
+
+	int n = (int)trace_list.size();
+	int next = (trace_index < 0) ? (step > 0 ? 0 : n - 1) : ((trace_index + step) % n + n) % n;
+	std::cout << "\nImage " << (next + 1) << " of " << n << std::endl;
+	openTraceImage(trace_list[next].first);
+	glutPostRedisplay();
 }
