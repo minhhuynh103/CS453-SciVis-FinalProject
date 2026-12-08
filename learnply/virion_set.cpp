@@ -77,7 +77,7 @@ void VirionSet::printTable() const
 	double sumD = 0, sumD2 = 0, sumEI = 0;
 	for (const TracedVirion& v : virions)
 	{
-		const Ellipse& e = v.ellipse;
+		const EllipseFit& e = v.ellipse;
 		double ei = (e.a > 0) ? e.b / e.a : 0.0;
 		printf("%-18s %7.1f %7.1f %7.1f %7.1f %6.3f %7.1f %6.2f %6d\n",
 			v.name.c_str(), 2 * e.a, 2 * e.b, e.a, e.b, ei, e.theta * 180.0 / kPi, e.rmsError, (int)v.spikes.size());

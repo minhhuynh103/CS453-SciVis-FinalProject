@@ -9,7 +9,7 @@
 #include "icVector.h"
 #include <vector>
 
-struct Ellipse
+struct EllipseFit
 {
 	icVector2 center;    // c_e = (c1 + c2) / 2
 	icVector2 c1, c2;    // focal points
@@ -21,14 +21,14 @@ struct Ellipse
 
 // Fit an ellipse to the points of one closed outline.
 // Tries several starting orientations and keeps the best fit.
-Ellipse fitEllipse(const std::vector<icVector2>& pts, double lambda = 0.01, int iterations = 4000);
+EllipseFit fitEllipse(const std::vector<icVector2>& pts, double lambda = 0.01, int iterations = 4000);
 
 // Move the outline so the ellipse center is at the origin, then rotate by -theta,
 // so the major axis lies along +x (the paper's canonical form).
-std::vector<icVector2> alignToEllipse(const std::vector<icVector2>& pts, const Ellipse& e);
+std::vector<icVector2> alignToEllipse(const std::vector<icVector2>& pts, const EllipseFit& e);
 
 // n points spaced evenly by arc length along a closed polygon
 std::vector<icVector2> resampleClosed(const std::vector<icVector2>& pts, int n);
 
 // n points on the ellipse, for drawing
-std::vector<icVector2> ellipsePoints(const Ellipse& e, int n);
+std::vector<icVector2> ellipsePoints(const EllipseFit& e, int n);

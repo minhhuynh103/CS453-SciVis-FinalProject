@@ -1215,7 +1215,7 @@ void printShapeEvaluation()
 		int n = 0;
 		for (const auto& c : cs)
 		{
-			Ellipse e = fitEllipse(c, 0.01, 1500);
+			EllipseFit e = fitEllipse(c, 0.01, 1500);
 			double d = e.a + e.b;
 			s += d; s2 += d * d; ei += (e.a > 0 ? e.b / e.a : 0); n++;
 		}
