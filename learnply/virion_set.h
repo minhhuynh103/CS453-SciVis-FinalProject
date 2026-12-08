@@ -4,6 +4,7 @@
 // resamples each outline evenly, fits an ellipse (ellipse_fit.h) and moves the
 // outline and its spikes into the canonical frame (center at 0, major axis on +x).
 #include "ellipse_fit.h"
+#include "shape_model.h"
 #include "icVector.h"
 #include <string>
 #include <vector>
@@ -40,3 +41,12 @@ public:
 	void drawFits(double cx, double cy, double cellSize, double worldPerNm) const;
 	void drawAligned(double cx, double cy, double worldPerNm) const;
 };
+
+// Step 3 drawing helpers
+// Shape model: augmented inputs (light gray), min/max band (dashed gray), mean (black),
+// generated outlines (colors); all centered at (cx, cy)
+void drawShapeModel(const ShapeModel& model, const std::vector<std::vector<icVector2>>& generated,
+	double cx, double cy, double worldPerNm);
+// Outlines in a grid of cells, each centered in its cell, same nm scale
+void drawContourGrid(const std::vector<std::vector<icVector2>>& contours,
+	double cx, double cy, double cellSize, double worldPerNm);
