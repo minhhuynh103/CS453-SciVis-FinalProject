@@ -74,9 +74,9 @@ namespace
 	}
 }
 
-Ellipse fitEllipse(const std::vector<icVector2>& pts, double lambda, int iterations)
+EllipseFit fitEllipse(const std::vector<icVector2>& pts, double lambda, int iterations)
 {
-	Ellipse e;
+	EllipseFit e;
 	if (pts.size() < 3) return e;
 
 	// Center on the mean point p_mu and scale so the farthest point is at distance 1.
@@ -136,7 +136,7 @@ Ellipse fitEllipse(const std::vector<icVector2>& pts, double lambda, int iterati
 	return e;
 }
 
-std::vector<icVector2> alignToEllipse(const std::vector<icVector2>& pts, const Ellipse& e)
+std::vector<icVector2> alignToEllipse(const std::vector<icVector2>& pts, const EllipseFit& e)
 {
 	std::vector<icVector2> out;
 	double c = std::cos(-e.theta), s = std::sin(-e.theta);
@@ -174,7 +174,7 @@ std::vector<icVector2> resampleClosed(const std::vector<icVector2>& pts, int n)
 	return out;
 }
 
-std::vector<icVector2> ellipsePoints(const Ellipse& e, int n)
+std::vector<icVector2> ellipsePoints(const EllipseFit& e, int n)
 {
 	std::vector<icVector2> out;
 	double c = std::cos(e.theta), s = std::sin(e.theta);

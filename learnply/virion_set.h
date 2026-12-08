@@ -15,7 +15,7 @@ struct TracedVirion
 	double nmPerPixel = 0.0;
 	std::vector<icVector2> outline;    // nm, y up, resampled evenly
 	std::vector<icVector2> spikes;     // nm, y up
-	Ellipse ellipse;                   // fitted to outline, in nm
+	EllipseFit ellipse;                   // fitted to outline, in nm
 	std::vector<icVector2> alignedOutline;  // canonical frame
 	std::vector<icVector2> alignedSpikes;
 };
