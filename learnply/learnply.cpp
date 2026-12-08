@@ -32,6 +32,8 @@
 #include "trace_view.h"
 #include "virion_set.h"
 #include "inflate.h"
+#include "spikes.h"
+#include <iomanip>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -128,6 +130,166 @@ float rotmat[4][4];
 double zoom = 1.0;
 double translation[2] = { 0, 0 };
 int mouse_mode = -2;	// -1 = no action, 1 = tranlate y, 2 = rotate
+
+namespace {
+
+// Step 5 opens a separate view of the existing body with its own saved camera.
+// The standard body, traces and all original keyboard actions keep their views.
+enum SpikeCommand {
+	SpikeView, SpikeSurface, SpikeCountDown, SpikeCountUp, SpikeSpacingDown,
+	SpikeSpacingUp, SpikeDensity, SpikeVisibility, SpikeData, SpikeReset
+};
+
+struct SpikeInspection {
+	bool active = false;
+	bool preferMesh = true;
+	bool usingMesh = false;
+	bool density = false;
+	bool visible = true;
+	bool projected = false;
+	int count = 72;
+	int spacing = 14;  // percent of the surface radius
+	icVector3 center;
+	double radius = 1.0;
+	std::vector<Spike> placed;
+	SpikeHistogram surface;
+	SpikeHistogram marks;
+	std::string markSource;
+	std::string notice;
+	float savedRotation[4][4];
+	double savedZoom, savedPan[2];
+} spikeInspection;
+
+void closeSpikeInspection()
+{
+	if (!spikeInspection.active)
+		return;
+	spikeInspection.active = false;
+	memcpy(rotmat, spikeInspection.savedRotation, sizeof(rotmat));
+	zoom = spikeInspection.savedZoom;
+	translation[0] = spikeInspection.savedPan[0];
+	translation[1] = spikeInspection.savedPan[1];
+	mouse_mode = -1;
+	glutPostRedisplay();
+}
+
+void rebuildSpikeInspection()
+{
+	auto& view = spikeInspection;
+	const TriMesh& body = virion_body.mesh;
+	view.usingMesh = view.preferMesh && spikeMeshFrame(body, view.center, view.radius);
+	if (!view.usingMesh) {
+		view.center.set(0.0);
+		view.radius = 1.0;
+	}
+	const double distance = view.radius * view.spacing / 100.0;
+	constexpr unsigned seed = 453;
+	if (view.usingMesh) {
+		view.placed = placeOnMesh(body, view.count, distance, seed);
+		view.surface = meshSpikeHistogram(body, view.placed);
+	} else {
+		view.placed = placeOnSphere(view.count, view.radius, distance, seed);
+		view.surface = sphereSpikeHistogram(view.placed, view.radius);
+	}
+
+	view.marks = imageSpikeHistogram();
+	if (view.usingMesh && body_source > 0 && static_cast<size_t>(body_source) <= virion_set.virions.size()) {
+		const auto& source = virion_set.virions[body_source - 1];
+		addAlignedSpikeMarks(view.marks, source.alignedSpikes);
+		view.markSource = source.name;
+	} else {
+		for (const auto& source : virion_set.virions)
+			addAlignedSpikeMarks(view.marks, source.alignedSpikes);
+		view.markSource = "all loaded outlines";
+	}
+	if (virion_set.virions.empty()) {
+		view.marks = syntheticSpikeMarks();
+		view.markSource = "synthetic test marks";
+	}
+}
+
+void spikeCommand(int action)
+{
+	auto& view = spikeInspection;
+	if (action == SpikeView && view.active) {
+		closeSpikeInspection();
+		return;
+	}
+	bool rebuild = !view.active;
+	if (!view.active) {
+		memcpy(view.savedRotation, rotmat, sizeof(rotmat));
+		view.savedZoom = zoom;
+		view.savedPan[0] = translation[0];
+		view.savedPan[1] = translation[1];
+		zoom = 1.0;
+		translation[0] = translation[1] = 0.0;
+		mouse_mode = -1;
+		view.active = true;
+	}
+	view.notice.clear();
+	switch (action) {
+	case SpikeSurface:
+		if (virion_body.mesh.tris.empty())
+			view.notice = "Press g five times in the original viewer to build the 3D body.";
+		else {
+			view.preferMesh = rebuild ? !view.preferMesh : !view.usingMesh;
+			rebuild = true;
+		}
+		break;
+	case SpikeCountDown:
+	case SpikeCountUp:
+		view.count = std::max(0, std::min(1200, view.count + (action == SpikeCountUp ? 12 : -12)));
+		rebuild = true;
+		break;
+	case SpikeSpacingDown:
+	case SpikeSpacingUp:
+		view.spacing = std::max(0, std::min(100, view.spacing + (action == SpikeSpacingUp ? 2 : -2)));
+		rebuild = true;
+		break;
+	case SpikeDensity:
+		view.density = !view.density;
+		break;
+	case SpikeVisibility:
+		view.visible = !view.visible;
+		break;
+	case SpikeData:
+		view.projected = !view.projected;
+		view.density = true;
+		break;
+	case SpikeReset:
+		view.count = 72;
+		view.spacing = 14;
+		view.preferMesh = true;
+		view.density = view.projected = false;
+		view.visible = true;
+		mat_ident(rotmat);
+		translation[0] = translation[1] = 0.0;
+		zoom = 1.0;
+		rebuild = true;
+		break;
+	}
+	if (rebuild)
+		rebuildSpikeInspection();
+	glutPostRedisplay();
+}
+
+void attachSpikeMenu()
+{
+	glutCreateMenu(spikeCommand);
+	glutAddMenuEntry("Open / close spike inspection (F1)", SpikeView);
+	glutAddMenuEntry("Switch sphere / inflated mesh (F2)", SpikeSurface);
+	glutAddMenuEntry("Decrease spike count (F3)", SpikeCountDown);
+	glutAddMenuEntry("Increase spike count (F4)", SpikeCountUp);
+	glutAddMenuEntry("Decrease minimum spacing (F6)", SpikeSpacingDown);
+	glutAddMenuEntry("Increase minimum spacing (F7)", SpikeSpacingUp);
+	glutAddMenuEntry("Toggle density map (F8)", SpikeDensity);
+	glutAddMenuEntry("Show / hide spike glyphs (F9)", SpikeVisibility);
+	glutAddMenuEntry("Surface patches / aligned marks (F12)", SpikeData);
+	glutAddMenuEntry("Reset spike inspection (F11)", SpikeReset);
+	glutAttachMenu(GLUT_MIDDLE_BUTTON);
+}
+
+} // namespace
 
 
 /******************************************************************************
@@ -236,6 +398,8 @@ int main(int argc, char* argv[])
 #endif //_WIN32
 	glutSpecialFunc(special);
 	glutReshapeFunc(reshape);
+	attachSpikeMenu();
+	printf("Step 5: F1 or middle-click for spike inspection; press g five times first to inspect the inflated body.\n");
 
 	/*event processing loop*/
 	glutMainLoop();
@@ -474,6 +638,9 @@ Process a keyboard action.  In particular, exit the program when an
 
 void keyboard(unsigned char key, int x, int y) 
 {
+	// Leave the inspector before handling a command in the original viewer.
+	if (key != 'r')
+		closeSpikeInspection();
 
 
 	switch (key) 
@@ -829,6 +996,16 @@ Callback function for mouse clicks
 
 void mouse(int button, int state, int x, int y) {
 
+	if (spikeInspection.active && (button == GLUT_LEFT_BUTTON || button == GLUT_RIGHT_BUTTON)) {
+		mouse_mode = -1;
+		if (state == GLUT_DOWN && win_width > 0 && win_height > 0) {
+			s_old = (2.0f * x - win_width) / win_width;
+			t_old = (2.0f * (win_height - y) - win_height) / win_height;
+			mouse_mode = button == GLUT_RIGHT_BUTTON ? 2 : 1;
+		}
+		return;
+	}
+
 	int key = glutGetModifiers();
 
 	// tracing: left click adds an outline point or a spike mark on the image
@@ -997,6 +1174,16 @@ Callback function for special keys (e.g. arrow keys)
 
 void special(int key, int x, int y) {
 	switch (key) {
+	case GLUT_KEY_F1: spikeCommand(SpikeView); return;
+	case GLUT_KEY_F2: spikeCommand(SpikeSurface); return;
+	case GLUT_KEY_F3: spikeCommand(SpikeCountDown); return;
+	case GLUT_KEY_F4: spikeCommand(SpikeCountUp); return;
+	case GLUT_KEY_F6: spikeCommand(SpikeSpacingDown); return;
+	case GLUT_KEY_F7: spikeCommand(SpikeSpacingUp); return;
+	case GLUT_KEY_F8: spikeCommand(SpikeDensity); return;
+	case GLUT_KEY_F9: spikeCommand(SpikeVisibility); return;
+	case GLUT_KEY_F11: spikeCommand(SpikeReset); return;
+	case GLUT_KEY_F12: spikeCommand(SpikeData); return;
 	case GLUT_KEY_UP:
 		mousewheel(0, 1, 0, 0);
 		break;
@@ -1032,8 +1219,187 @@ void reshape(int width, int height)
 Callback function for scene display
 ******************************************************************************/
 
+namespace {
+
+void spikeText(int x, int y, void* font, const std::string& text)
+{
+	glRasterPos2i(x, y);
+	glutBitmapString(font, reinterpret_cast<const unsigned char*>(text.c_str()));
+}
+
+std::string densityLabel(double value)
+{
+	std::ostringstream label;
+	label << std::setprecision(3) << value;
+	return label.str();
+}
+
+void drawSpikeOverlay(const SpikeHistogram* histogram)
+{
+	const auto& view = spikeInspection;
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+	glOrtho(0, win_width, win_height, 0, -1, 1);
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+	glDisable(GL_LIGHTING);
+	glDisable(GL_DEPTH_TEST);
+
+	const int margin = 26;
+	glColor3f(0.55f, 0.78f, 0.89f);
+	spikeText(margin, 31, GLUT_BITMAP_HELVETICA_12, "CS453  /  SPIKE INSPECTION");
+	glColor3f(0.92f, 0.96f, 1.0f);
+	spikeText(margin, 60, GLUT_BITMAP_HELVETICA_18,
+		view.usingMesh ? "Inflated virus body" : "Sphere baseline");
+	std::ostringstream stats;
+	stats << "Synthetic placement    " << view.placed.size() << " / " << view.count
+		<< " placed     |     Minimum spacing " << view.spacing << "% of radius";
+	if (!view.visible)
+		stats << "     |     Spikes hidden";
+	glColor3f(0.76f, 0.84f, 0.91f);
+	spikeText(margin, 83, GLUT_BITMAP_HELVETICA_12, stats.str());
+	if (!view.notice.empty() || view.placed.size() < static_cast<size_t>(view.count)) {
+		glColor3f(1.0f, 0.73f, 0.48f);
+		spikeText(margin, 105, GLUT_BITMAP_HELVETICA_12, view.notice.empty()
+			? "Search limit reached at this count and spacing." : view.notice);
+	}
+
+	if (histogram) {
+		const double peak = peakSpikeDensity(*histogram);
+		const int top = win_height - 108;
+		const int rampWidth = std::min(248, std::max(80, win_width - 2 * margin));
+		std::string title = "Surface patch density";
+		if (view.projected) {
+			int marks = 0;
+			for (const auto& bin : *histogram)
+				marks += bin.count;
+			title = "Projected 2D sectors  /  " + view.markSource + "  /  " + std::to_string(marks) + " marks";
+		}
+		glColor3f(0.86f, 0.92f, 0.97f);
+		spikeText(margin, top - 9, GLUT_BITMAP_HELVETICA_12, title);
+		glBegin(GL_QUAD_STRIP);
+		for (int i = 0; i <= 64; ++i) {
+			const auto color = spikeDensityColor(peak * i / 64.0, peak);
+			const double x = margin + rampWidth * i / 64.0;
+			glColor3fv(color.data());
+			glVertex2d(x, top);
+			glVertex2d(x, top + 10);
+		}
+		glEnd();
+		glColor3f(0.76f, 0.84f, 0.91f);
+		spikeText(margin, top + 25, GLUT_BITMAP_HELVETICA_12, "0");
+		if (peak > 0.0) {
+			spikeText(margin + rampWidth / 2 - 12, top + 25, GLUT_BITMAP_HELVETICA_12, densityLabel(peak / 2.0));
+			spikeText(margin + rampWidth - 22, top + 25, GLUT_BITMAP_HELVETICA_12, densityLabel(peak));
+		}
+		spikeText(margin + rampWidth + 18, top + 10, GLUT_BITMAP_HELVETICA_12,
+			view.projected ? "marks / radian" : view.usingMesh ? "spikes / nm^2" : "spikes / model unit^2");
+	}
+
+	glColor3f(0.21f, 0.31f, 0.41f);
+	glBegin(GL_LINES);
+	glVertex2i(margin, win_height - 59);
+	glVertex2i(win_width - margin, win_height - 59);
+	glEnd();
+	glColor3f(0.77f, 0.85f, 0.92f);
+	spikeText(margin, win_height - 39, GLUT_BITMAP_HELVETICA_12,
+		"F1 Close    F2 Surface    F3/F4 Count    F6/F7 Spacing    F8 Density    F9 Spikes    F11 Reset    F12 Image marks");
+	glColor3f(0.60f, 0.72f, 0.82f);
+	spikeText(margin, win_height - 19, GLUT_BITMAP_HELVETICA_12,
+		"Right drag Rotate    Left drag Pan    Wheel / Up or Down Zoom    Middle click Menu    r Reset camera");
+
+	glPopMatrix();
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glMatrixMode(GL_MODELVIEW);
+}
+
+void displaySpikeInspection()
+{
+	if (win_width <= 0 || win_height <= 0)
+		return;
+	const auto& view = spikeInspection;
+	glPushAttrib(GL_ALL_ATTRIB_BITS);
+	glClearColor(0.046f, 0.072f, 0.11f, 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+	const double aspect = static_cast<double>(win_width) / win_height;
+	const double halfWidth = 0.9 * zoom * std::max(1.0, aspect);
+	const double halfHeight = 0.9 * zoom * std::max(1.0, 1.0 / aspect);
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+	glOrtho(-halfWidth, halfWidth, -halfHeight, halfHeight, -100.0, 100.0);
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+
+	const GLfloat keyPos[] = {-2.0f, 3.5f, 4.0f, 0.0f};
+	const GLfloat fillPos[] = {3.0f, 0.0f, -2.0f, 0.0f};
+	const GLfloat keyColor[] = {0.80f, 0.85f, 0.90f, 1.0f};
+	const GLfloat fillColor[] = {0.24f, 0.33f, 0.44f, 1.0f};
+	const GLfloat ambient[] = {0.28f, 0.29f, 0.33f, 1.0f};
+	glLightfv(GL_LIGHT0, GL_POSITION, keyPos);
+	glLightfv(GL_LIGHT0, GL_DIFFUSE, keyColor);
+	glLightfv(GL_LIGHT1, GL_POSITION, fillPos);
+	glLightfv(GL_LIGHT1, GL_DIFFUSE, fillColor);
+	glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambient);
+	glEnable(GL_LIGHT0);
+	glEnable(GL_LIGHT1);
+	glDisable(GL_LIGHT2);
+	glEnable(GL_DEPTH_TEST);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_BLEND);
+	glDisable(GL_POLYGON_OFFSET_FILL);
+	glEnable(GL_NORMALIZE);
+	glShadeModel(GL_SMOOTH);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
+	glEnable(GL_COLOR_MATERIAL);
+
+	glTranslated(translation[0], translation[1] + 0.018, -3.0);
+	glMultMatrixf(&rotmat[0][0]);
+	const double scale = 0.50 / view.radius;
+	glScaled(scale, scale, scale);
+	glTranslated(-view.center.x, -view.center.y, -view.center.z);
+
+	const SpikeHistogram* histogram = view.density ? (view.projected ? &view.marks : &view.surface) : nullptr;
+	if (histogram) {
+		glDisable(GL_LIGHTING);
+	} else {
+		glEnable(GL_LIGHTING);
+		glColor3f(0.19f, 0.50f, 0.64f);
+	}
+	if (view.usingMesh)
+		drawSpikeMesh(virion_body.mesh, view.center, histogram, view.projected);
+	else
+		drawSpikeSphere(view.radius, histogram, view.projected);
+	if (view.visible) {
+		glEnable(GL_LIGHTING);
+		drawSpikes(view.placed, spikeDisplayLength(view.radius));
+	}
+
+	glPopMatrix();
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	drawSpikeOverlay(histogram);
+	glPopAttrib();
+	glutSwapBuffers();
+	CHECK_GL_ERROR();
+}
+
+} // namespace
+
 void display(void)
 {
+	if (spikeInspection.active) {
+		displaySpikeInspection();
+		return;
+	}
+
 	glClearColor(1.0, 1.0, 1.0, 1.0);  // background for rendering color coding and lighting
 
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
