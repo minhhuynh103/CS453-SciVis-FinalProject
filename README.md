@@ -87,6 +87,10 @@ How it works (`inflate.cpp`, paper Section 4.2): the outline is filled into a 25
 
 The mesh (`TriMesh`: vertices, outward unit normals, triangles) is the input for spike placement (`spikes.h`).
 
+## Results file
+
+Press `R` (any time after start) to write every number for the report to `data/results.txt`: the traced data (scale, points, spikes per virion), the settings, the Step 2 fit table, the Step 3 comparison, and the Step 4 body measurements for all 7 traced virions and one generated outline per sampling method (fixed seed, so the numbers repeat).
+
 ## Pipeline and code
 
 | Step | What it does | Files | Owner |
