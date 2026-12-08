@@ -30,6 +30,7 @@
 #include "outline.h"
 #include "trace_view.h"
 #include "virion_set.h"
+#include "inflate.h"
 
 #ifdef _WIN32
 #include <direct.h>
@@ -52,7 +53,7 @@ int trace_index = -1;        // position of the current image in trace_list
 
 // Step 2: fitted and aligned virions
 VirionSet virion_set;
-int align_view = 0;          // 'g': 0 off, 1 ellipse fits, 2 aligned, 3 shape model, 4 generated grid
+int align_view = 0;          // 'g': 0 off, 1 ellipse fits, 2 aligned, 3 shape model, 4 generated grid, 5 3D body, 6 depth image
 
 // Step 3: shape model and generated outlines
 ShapeModel shape_model;
@@ -62,6 +63,14 @@ const int num_generated = 8;
 double shape_correlation = 0.0;  // 'J': 0 = paper (independent angles), 0.8 = our correlated variant
 void generateShapes();
 void printShapeEvaluation();
+
+// Step 4: 3D virion body
+VirionBody virion_body;
+int body_source = 0;          // 'f': 0 = first generated outline, 1..n = traced virion n
+double body_flatness = 1.0;   // '+' / '-': FI = d3 / d2
+bool body_colormap = false;   // 'y': rainbow by height
+bool body_wireframe = false;  // 'Y': triangle edges
+void buildBody();
 
 void loadTraceList();
 std::string outlineFileFor(const std::string& imagePath);
@@ -185,7 +194,9 @@ int main(int argc, char* argv[])
 		"      o trace mode on/off (left click = add point) | k outline points / spike marks\n"
 		"      b close outline, start next | u undo | m set nm per pixel | w save | l load | i list outlines\n"
 		"      . next image | , previous image (images listed in data/cryoem/images.txt; switching saves first)\n"
-		"Align: g cycle views: ellipse fits -> aligned -> shape model -> generated -> off | j new generated outlines | J paper / correlated sampling\n\n");
+		"Align: g cycle views: fits -> aligned -> shape model -> generated -> 3D body -> depth image -> off\n"
+		"      j new generated outlines | J paper / correlated sampling\n"
+		"3D:   f outline to inflate | + - flatness | y color by height | Y wireframe | P save data/virion_body.ply\n\n");
 
 	/*initialize scalar field topology*/
 	stopo = new ScalarTopology(poly);
@@ -668,6 +679,43 @@ void keyboard(unsigned char key, int x, int y)
 		break;
 
 	/* ---- Step 3: generate new outlines ---- */
+	/* ---- Step 4: 3D body ---- */
+	case 'f': // which outline to inflate
+		if (!virion_set.virions.empty())
+		{
+			body_source = (body_source + 1) % ((int)virion_set.virions.size() + 1);
+			buildBody();
+			glutPostRedisplay();
+		}
+		break;
+	case '+':
+	case '=':
+	case '-':
+		if (!virion_set.virions.empty())
+		{
+			body_flatness += (key == '-') ? -0.05 : 0.05;
+			body_flatness = std::min(std::max(body_flatness, 0.3), 1.5);
+			buildBody();
+			glutPostRedisplay();
+		}
+		break;
+	case 'y':
+		body_colormap = !body_colormap;
+		glutPostRedisplay();
+		break;
+	case 'Y':
+		body_wireframe = !body_wireframe;
+		glutPostRedisplay();
+		break;
+	case 'P':
+		if (!virion_body.mesh.tris.empty())
+		{
+			if (virion_body.mesh.savePly("data/virion_body.ply"))
+				std::cout << "Saved data/virion_body.ply (" << virion_body.mesh.verts.size() << " vertices, "
+				<< virion_body.mesh.numTris() << " triangles, nm)" << std::endl;
+		}
+		break;
+
 	case 'J': // paper sampling <-> correlated variant
 		if (!shape_model.empty())
 		{
@@ -684,20 +732,34 @@ void keyboard(unsigned char key, int x, int y)
 		{
 			generateShapes();
 			std::cout << "Generated " << generated.size() << " new outlines" << std::endl;
+			if (align_view >= 5 && body_source == 0) buildBody();
 			glutPostRedisplay();
 		}
 		break;
 
 	/* ---- Step 2: ellipse fit and alignment ---- */
-	case 'g': // cycle: ellipse fits -> aligned -> shape model -> generated -> off
-		align_view = (align_view + 1) % 5;
+	case 'g': // cycle: ellipse fits -> aligned -> shape model -> generated -> 3D body -> depth image -> off
+		align_view = (align_view + 1) % 7;
 		if (align_view == 1)
 			showAlignment();
+		if (align_view == 5)
+			buildBody();
 		if (align_view > 0) trace_mode = false;
+		if (align_view != 5) mat_ident(rotmat);  // flat views: no rotation
+		else
+		{
+			// start tilted by 60 degrees about x, so the 3D shape is visible right away
+			mat_ident(rotmat);
+			double a = -60.0 * 3.14159265358979 / 180.0;
+			rotmat[1][1] = (float)std::cos(a); rotmat[1][2] = (float)-std::sin(a);
+			rotmat[2][1] = (float)std::sin(a); rotmat[2][2] = (float)std::cos(a);
+		}
 		std::cout << (align_view == 1 ? "View: ellipse fits (orange = traced, blue = ellipse, green = spikes)"
 			: align_view == 2 ? "View: all outlines aligned (center at 0, major axis horizontal)"
 			: align_view == 3 ? "View: shape model (gray = inputs + augmented copies, dashed = min/max, black = mean, colors = generated); j = new samples"
 			: align_view == 4 ? "View: generated outlines; j = new samples"
+			: align_view == 5 ? "View: 3D virion body (right drag = rotate, f = source, +/- = flatness, y = color by height, Y = wireframe, P = save PLY)"
+			: align_view == 6 ? "View: depth image after the Gaussian cascade (white = 1)"
 			: "Alignment view off") << std::endl;
 		glutPostRedisplay();
 		break;
@@ -989,6 +1051,10 @@ void display(void)
 			virion_set.drawAligned(cx, cy, 0.85 * R / rmax);
 		else if (align_view == 3)
 			drawShapeModel(shape_model, generated, cx, cy, 0.85 * R / rmax);
+		else if (align_view == 5)
+			drawVirionBody(virion_body, cx, cy, 0.85 * R / rmax, body_colormap, body_wireframe);
+		else if (align_view == 6)
+			drawDepthImage(virion_body, cx, cy, 0.85 * R / rmax);
 		else
 		{
 			int n = (int)generated.size();
@@ -1197,6 +1263,25 @@ void showAlignment()
 	shape_model.build(aligned);
 	generateShapes();
 	printShapeEvaluation();
+}
+
+void buildBody()
+{
+	if (virion_set.virions.empty()) return;
+	if (body_source > (int)virion_set.virions.size()) body_source = 0;
+	if (body_source == 0 && generated.empty()) generateShapes();
+	const std::vector<icVector2>& outline = (body_source == 0)
+		? generated[0] : virion_set.virions[body_source - 1].alignedOutline;
+	virion_body = inflateOutline(outline, body_flatness);
+
+	const VirionBody& b = virion_body;
+	double area = b.mesh.area(), vol = b.mesh.volume();
+	printf("Step 4: 3D body from %s\n", body_source == 0 ? "generated outline #1"
+		: virion_set.virions[body_source - 1].name.c_str());
+	printf("  d1 = %.1f nm, d2 = %.1f nm, d3 = %.1f nm, EI = d2/d1 = %.3f, FI = d3/d2 = %.2f\n",
+		b.d1, b.d2, b.d3, b.EI, b.FI);
+	printf("  mesh: %d vertices, %d triangles; surface %.0f nm^2, volume %.0f nm^3 (sphere of the same volume: d = %.1f nm)\n",
+		(int)b.mesh.verts.size(), b.mesh.numTris(), area, vol, std::cbrt(6.0 * vol / 3.14159265358979));
 }
 
 void generateShapes()

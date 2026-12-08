@@ -8,3 +8,4 @@ out/
 *.pdb
 *.ilk
 .DS_Store
+data/virion_body.ply
