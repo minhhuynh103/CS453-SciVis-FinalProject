@@ -45,6 +45,7 @@ int VirionSet::load(const std::vector<std::string>& outlineFiles, int samples)
 			TracedVirion v;
 			v.name = baseName(file) + (k > 0 ? "#" + std::to_string(k + 1) : "");
 			v.nmPerPixel = set.nmPerPixel;
+			v.tracedPoints = (int)o.points.size();
 			// pixels (y down) -> nm (y up)
 			std::vector<icVector2> nm;
 			for (const icVector2& p : o.points)
@@ -69,17 +70,17 @@ void VirionSet::fitAndAlign()
 	}
 }
 
-void VirionSet::printTable() const
+void VirionSet::printTable(FILE* out) const
 {
-	printf("\nStep 2: ellipse fit (nm)\n");
-	printf("%-18s %7s %7s %7s %7s %6s %7s %6s %6s\n",
+	fprintf(out, "\nStep 2: ellipse fit (nm)\n");
+	fprintf(out, "%-18s %7s %7s %7s %7s %6s %7s %6s %6s\n",
 		"virion", "2a", "2b", "a", "b", "b/a", "theta", "rms", "spikes");
 	double sumD = 0, sumD2 = 0, sumEI = 0;
 	for (const TracedVirion& v : virions)
 	{
 		const EllipseFit& e = v.ellipse;
 		double ei = (e.a > 0) ? e.b / e.a : 0.0;
-		printf("%-18s %7.1f %7.1f %7.1f %7.1f %6.3f %7.1f %6.2f %6d\n",
+		fprintf(out, "%-18s %7.1f %7.1f %7.1f %7.1f %6.3f %7.1f %6.2f %6d\n",
 			v.name.c_str(), 2 * e.a, 2 * e.b, e.a, e.b, ei, e.theta * 180.0 / kPi, e.rmsError, (int)v.spikes.size());
 		double d = e.a + e.b;  // mean diameter
 		sumD += d; sumD2 += d * d; sumEI += ei;
@@ -89,10 +90,10 @@ void VirionSet::printTable() const
 	{
 		double mean = sumD / n;
 		double sd = (n > 1) ? std::sqrt(std::max(0.0, (sumD2 - n * mean * mean) / (n - 1))) : 0.0;
-		printf("mean diameter (a + b): %.1f nm, sd %.1f nm; mean b/a (elongation index): %.3f; n = %d\n",
+		fprintf(out, "mean diameter (a + b): %.1f nm, sd %.1f nm; mean b/a (elongation index): %.3f; n = %d\n",
 			mean, sd, sumEI / n, n);
 	}
-	printf("theta = major-axis angle in the image (degrees, y up); rms = fit error\n\n");
+	fprintf(out, "theta = major-axis angle in the image (degrees, y up); rms = fit error\n\n");
 }
 
 double VirionSet::maxRadius() const

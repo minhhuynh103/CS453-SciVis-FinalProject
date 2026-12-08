@@ -5,6 +5,7 @@
 #include <fstream>
 #include <sstream>
 #include <random>
+#include <ctime>
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -62,7 +63,7 @@ std::mt19937 shape_rng(553);
 const int num_generated = 8;
 double shape_correlation = 0.0;  // 'J': 0 = paper (independent angles), 0.8 = our correlated variant
 void generateShapes();
-void printShapeEvaluation();
+void printShapeEvaluation(FILE* out = stdout);
 
 // Step 4: 3D virion body
 VirionBody virion_body;
@@ -71,6 +72,9 @@ double body_flatness = 1.0;   // '+' / '-': FI = d3 / d2
 bool body_colormap = false;   // 'y': rainbow by height
 bool body_wireframe = false;  // 'Y': triangle edges
 void buildBody();
+void printBody(const VirionBody& b, const std::string& name, FILE* out);
+bool loadVirions();
+void writeResults(const char* path);
 
 void loadTraceList();
 std::string outlineFileFor(const std::string& imagePath);
@@ -196,7 +200,8 @@ int main(int argc, char* argv[])
 		"      . next image | , previous image (images listed in data/cryoem/images.txt; switching saves first)\n"
 		"Align: g cycle views: fits -> aligned -> shape model -> generated -> 3D body -> depth image -> off\n"
 		"      j new generated outlines | J paper / correlated sampling\n"
-		"3D:   f outline to inflate | + - flatness | y color by height | Y wireframe | P save data/virion_body.ply\n\n");
+		"3D:   f outline to inflate | + - flatness | y color by height | Y wireframe | P save data/virion_body.ply\n"
+		"      R write all results (Steps 1-4) to data/results.txt\n\n");
 
 	/*initialize scalar field topology*/
 	stopo = new ScalarTopology(poly);
@@ -706,6 +711,9 @@ void keyboard(unsigned char key, int x, int y)
 	case 'Y':
 		body_wireframe = !body_wireframe;
 		glutPostRedisplay();
+		break;
+	case 'R': // write every number for the report to data/results.txt
+		writeResults("data/results.txt");
 		break;
 	case 'P':
 		if (!virion_body.mesh.tris.empty())
@@ -1233,7 +1241,8 @@ std::string outlineFileFor(const std::string& path)
 Step 2: fit an ellipse to every traced virion and align them
 ******************************************************************************/
 
-void showAlignment()
+// Load every traced outline, fit, align and build the shape model (no printing)
+bool loadVirions()
 {
 	// keep what is being traced right now
 	if (outlines.closedCount() > 0 && !outline_file.empty())
@@ -1247,21 +1256,29 @@ void showAlignment()
 		std::ifstream test(f);
 		if (test.good()) files.push_back(f);
 	}
-	int n = virion_set.load(files);
-	if (n == 0)
+	if (virion_set.load(files) == 0)
 	{
 		std::cout << "No traced outlines found. Trace some first (keys o, b, w)." << std::endl;
-		align_view = 0;
-		return;
+		return false;
 	}
 	virion_set.fitAndAlign();
-	virion_set.printTable();
 
 	// Step 3: statistics over the aligned outlines, then a first batch of new ones
 	std::vector<std::vector<icVector2>> aligned;
 	for (const TracedVirion& v : virion_set.virions) aligned.push_back(v.alignedOutline);
 	shape_model.build(aligned);
 	generateShapes();
+	return true;
+}
+
+void showAlignment()
+{
+	if (!loadVirions())
+	{
+		align_view = 0;
+		return;
+	}
+	virion_set.printTable();
 	printShapeEvaluation();
 }
 
@@ -1273,15 +1290,72 @@ void buildBody()
 	const std::vector<icVector2>& outline = (body_source == 0)
 		? generated[0] : virion_set.virions[body_source - 1].alignedOutline;
 	virion_body = inflateOutline(outline, body_flatness);
+	printBody(virion_body, body_source == 0 ? "generated outline #1"
+		: virion_set.virions[body_source - 1].name, stdout);
+}
 
-	const VirionBody& b = virion_body;
+void printBody(const VirionBody& b, const std::string& name, FILE* out)
+{
 	double area = b.mesh.area(), vol = b.mesh.volume();
-	printf("Step 4: 3D body from %s\n", body_source == 0 ? "generated outline #1"
-		: virion_set.virions[body_source - 1].name.c_str());
-	printf("  d1 = %.1f nm, d2 = %.1f nm, d3 = %.1f nm, EI = d2/d1 = %.3f, FI = d3/d2 = %.2f\n",
+	fprintf(out, "Step 4: 3D body from %s\n", name.c_str());
+	fprintf(out, "  d1 = %.1f nm, d2 = %.1f nm, d3 = %.1f nm, EI = d2/d1 = %.3f, FI = d3/d2 = %.2f\n",
 		b.d1, b.d2, b.d3, b.EI, b.FI);
-	printf("  mesh: %d vertices, %d triangles; surface %.0f nm^2, volume %.0f nm^3 (sphere of the same volume: d = %.1f nm)\n",
+	fprintf(out, "  mesh: %d vertices, %d triangles; surface %.0f nm^2, volume %.0f nm^3 (sphere of the same volume: d = %.1f nm)\n",
 		(int)b.mesh.verts.size(), b.mesh.numTris(), area, vol, std::cbrt(6.0 * vol / 3.14159265358979));
+}
+
+// Key R: every number for the report in one file
+void writeResults(const char* path)
+{
+	if (virion_set.virions.empty() && !loadVirions()) return;
+	FILE* out = fopen(path, "w");
+	if (!out)
+	{
+		std::cout << "Could not write " << path << std::endl;
+		return;
+	}
+	time_t now = time(nullptr);
+	char stamp[64];
+	strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M", localtime(&now));
+	fprintf(out, "CS 553 term project results (%s)\n", stamp);
+	fprintf(out, "Shape and spike visualization of SARS-CoV-2 (Nguyen et al., IEEE TVCG 2021)\n\n");
+
+	fprintf(out, "== Data (Step 1)\n");
+	fprintf(out, "%-18s %10s %8s %7s\n", "virion", "nm/pixel", "points", "spikes");
+	int totalSpikes = 0;
+	for (const TracedVirion& v : virion_set.virions)
+	{
+		fprintf(out, "%-18s %10.3f %8d %7d\n", v.name.c_str(), v.nmPerPixel, v.tracedPoints, (int)v.spikes.size());
+		totalSpikes += (int)v.spikes.size();
+	}
+	fprintf(out, "%d virions, %d spikes marked (%.1f per virion)\n\n", (int)virion_set.virions.size(), totalSpikes,
+		virion_set.virions.empty() ? 0.0 : (double)totalSpikes / virion_set.virions.size());
+
+	fprintf(out, "== Settings\n");
+	fprintf(out, "outlines resampled to 200 points; ellipse fit: Eq. 2, lambda = 0.01, 4 starting orientations\n");
+	fprintf(out, "shape model: 3 augmented copies per outline, %d angles, 16 control points, Catmull-Rom; correlated variant rho = 0.8\n",
+		shape_model.angles());
+	fprintf(out, "inflation: 256 x 256 depth image, Gaussian radii 32,16,8,4,2,1 px (sigma = radius/2), peak scaled to 1, 5120-triangle sphere, FI = %.2f\n\n",
+		body_flatness);
+
+	fprintf(out, "== Step 2: ellipse fit\n");
+	virion_set.printTable(out);
+
+	fprintf(out, "== Step 3: shape model\n");
+	printShapeEvaluation(out);
+
+	fprintf(out, "== Step 4: 3D bodies (FI = %.2f)\n", body_flatness);
+	for (const TracedVirion& v : virion_set.virions)
+		printBody(inflateOutline(v.alignedOutline, body_flatness), v.name, out);
+	const double rhos[] = { 0.0, 0.8 };
+	const char* names[] = { "generated outline (paper sampling, seed 12345)", "generated outline (correlated 0.8, seed 12345)" };
+	for (int m = 0; m < 2; m++)
+	{
+		std::mt19937 rng(12345);
+		printBody(inflateOutline(shape_model.sample(rng, 16, 200, rhos[m]), body_flatness), names[m], out);
+	}
+	fclose(out);
+	std::cout << "Saved all results to " << path << std::endl;
 }
 
 void generateShapes()
@@ -1292,7 +1366,7 @@ void generateShapes()
 }
 
 // Compare generated outlines with the traced ones by fitting ellipses to both
-void printShapeEvaluation()
+void printShapeEvaluation(FILE* out)
 {
 	auto stats = [](const std::vector<std::vector<icVector2>>& cs, double& meanD, double& sdD, double& meanEI)
 	{
@@ -1318,12 +1392,12 @@ void printShapeEvaluation()
 	std::vector<std::vector<icVector2>> inputs;
 	for (const TracedVirion& v : virion_set.virions) inputs.push_back(v.alignedOutline);
 
-	printf("Step 3: shape model from %d outlines (%d with augmented copies), %d angles, 16 control points\n",
+	fprintf(out, "Step 3: shape model from %d outlines (%d with augmented copies), %d angles, 16 control points\n",
 		(int)inputs.size(), (int)shape_model.augmented().size(), shape_model.angles());
-	printf("%-34s %9s %7s %7s %10s\n", "", "diameter", "sd", "b/a", "rough(nm)");
+	fprintf(out, "%-34s %9s %7s %7s %10s\n", "", "diameter", "sd", "b/a", "rough(nm)");
 	double d, sd, ei;
 	stats(inputs, d, sd, ei);
-	printf("%-34s %9.1f %7.1f %7.3f %10.2f\n", "traced (n = 7)", d, sd, ei, roughness(inputs));
+	fprintf(out, "%-34s %9.1f %7.1f %7.3f %10.2f\n", "traced (n = 7)", d, sd, ei, roughness(inputs));
 	const double rhos[] = { 0.0, 0.8 };
 	const char* names[] = { "generated, paper (n = 200)", "generated, correlated 0.8 (n = 200)" };
 	for (int m = 0; m < 2; m++)
@@ -1332,7 +1406,7 @@ void printShapeEvaluation()
 		std::mt19937 rng(12345);
 		for (int i = 0; i < 200; i++) many.push_back(shape_model.sample(rng, 16, 200, rhos[m]));
 		stats(many, d, sd, ei);
-		printf("%-34s %9.1f %7.1f %7.3f %10.2f\n", names[m], d, sd, ei, roughness(many));
+		fprintf(out, "%-34s %9.1f %7.1f %7.3f %10.2f\n", names[m], d, sd, ei, roughness(many));
 	}
-	printf("diameter = a + b of the fitted ellipse (nm); rough = RMS distance to that ellipse\n\n");
+	fprintf(out, "diameter = a + b of the fitted ellipse (nm); rough = RMS distance to that ellipse\n\n");
 }

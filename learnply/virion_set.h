@@ -6,6 +6,7 @@
 #include "ellipse_fit.h"
 #include "shape_model.h"
 #include "icVector.h"
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -13,6 +14,7 @@ struct TracedVirion
 {
 	std::string name;                  // e.g. ke2020_fig1b_1 (#2 if an image has several)
 	double nmPerPixel = 0.0;
+	int tracedPoints = 0;              // clicked points before resampling
 	std::vector<icVector2> outline;    // nm, y up, resampled evenly
 	std::vector<icVector2> spikes;     // nm, y up
 	EllipseFit ellipse;                   // fitted to outline, in nm
@@ -30,7 +32,7 @@ public:
 	int load(const std::vector<std::string>& outlineFiles, int samples = 200);
 
 	void fitAndAlign();
-	void printTable() const;
+	void printTable(FILE* out = stdout) const;
 
 	// Largest distance from a contour point to its ellipse center (nm), for scaling the view
 	double maxRadius() const;
