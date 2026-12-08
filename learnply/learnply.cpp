@@ -4,6 +4,9 @@
 #include <string.h>
 #include <fstream>
 #include <sstream>
+#include <random>
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 #include <algorithm>
@@ -49,7 +52,16 @@ int trace_index = -1;        // position of the current image in trace_list
 
 // Step 2: fitted and aligned virions
 VirionSet virion_set;
-int align_view = 0;          // 'g': 0 off, 1 ellipse fits, 2 aligned outlines
+int align_view = 0;          // 'g': 0 off, 1 ellipse fits, 2 aligned, 3 shape model, 4 generated grid
+
+// Step 3: shape model and generated outlines
+ShapeModel shape_model;
+std::vector<std::vector<icVector2>> generated;  // generated outlines (nm, canonical frame)
+std::mt19937 shape_rng(553);
+const int num_generated = 8;
+double shape_correlation = 0.0;  // 'J': 0 = paper (independent angles), 0.8 = our correlated variant
+void generateShapes();
+void printShapeEvaluation();
 
 void loadTraceList();
 std::string outlineFileFor(const std::string& imagePath);
@@ -173,7 +185,7 @@ int main(int argc, char* argv[])
 		"      o trace mode on/off (left click = add point) | k outline points / spike marks\n"
 		"      b close outline, start next | u undo | m set nm per pixel | w save | l load | i list outlines\n"
 		"      . next image | , previous image (images listed in data/cryoem/images.txt; switching saves first)\n"
-		"Align: g cycle views: ellipse fits -> aligned outlines -> off (prints the fit table)\n\n");
+		"Align: g cycle views: ellipse fits -> aligned -> shape model -> generated -> off | j new generated outlines | J paper / correlated sampling\n\n");
 
 	/*initialize scalar field topology*/
 	stopo = new ScalarTopology(poly);
@@ -655,14 +667,37 @@ void keyboard(unsigned char key, int x, int y)
 		outlines.printSummary();
 		break;
 
+	/* ---- Step 3: generate new outlines ---- */
+	case 'J': // paper sampling <-> correlated variant
+		if (!shape_model.empty())
+		{
+			shape_correlation = (shape_correlation > 0.0) ? 0.0 : 0.8;
+			std::cout << "Sampling: " << (shape_correlation > 0.0
+				? "correlated variant (shared size factor, rho = 0.8)"
+				: "paper (each angle independent)") << std::endl;
+			generateShapes();
+			glutPostRedisplay();
+		}
+		break;
+	case 'j':
+		if (!shape_model.empty())
+		{
+			generateShapes();
+			std::cout << "Generated " << generated.size() << " new outlines" << std::endl;
+			glutPostRedisplay();
+		}
+		break;
+
 	/* ---- Step 2: ellipse fit and alignment ---- */
-	case 'g': // cycle: ellipse fits -> aligned outlines -> off
-		align_view = (align_view + 1) % 3;
+	case 'g': // cycle: ellipse fits -> aligned -> shape model -> generated -> off
+		align_view = (align_view + 1) % 5;
 		if (align_view == 1)
 			showAlignment();
 		if (align_view > 0) trace_mode = false;
 		std::cout << (align_view == 1 ? "View: ellipse fits (orange = traced, blue = ellipse, green = spikes)"
 			: align_view == 2 ? "View: all outlines aligned (center at 0, major axis horizontal)"
+			: align_view == 3 ? "View: shape model (gray = inputs + augmented copies, dashed = min/max, black = mean, colors = generated); j = new samples"
+			: align_view == 4 ? "View: generated outlines; j = new samples"
 			: "Alignment view off") << std::endl;
 		glutPostRedisplay();
 		break;
@@ -950,8 +985,17 @@ void display(void)
 			double cell = 1.9 * R / cols;
 			virion_set.drawFits(cx, cy, cell, 0.46 * cell / rmax);
 		}
-		else
+		else if (align_view == 2)
 			virion_set.drawAligned(cx, cy, 0.85 * R / rmax);
+		else if (align_view == 3)
+			drawShapeModel(shape_model, generated, cx, cy, 0.85 * R / rmax);
+		else
+		{
+			int n = (int)generated.size();
+			int cols = (n <= 4) ? n : (n + 1) / 2;
+			double cell = 1.9 * R / std::max(cols, 1);
+			drawContourGrid(generated, cx, cy, cell, 0.46 * cell / rmax);
+		}
 
 		glFlush();
 		glutSwapBuffers();
@@ -1146,4 +1190,64 @@ void showAlignment()
 	}
 	virion_set.fitAndAlign();
 	virion_set.printTable();
+
+	// Step 3: statistics over the aligned outlines, then a first batch of new ones
+	std::vector<std::vector<icVector2>> aligned;
+	for (const TracedVirion& v : virion_set.virions) aligned.push_back(v.alignedOutline);
+	shape_model.build(aligned);
+	generateShapes();
+	printShapeEvaluation();
+}
+
+void generateShapes()
+{
+	generated.clear();
+	for (int i = 0; i < num_generated; i++)
+		generated.push_back(shape_model.sample(shape_rng, 16, 200, shape_correlation));
+}
+
+// Compare generated outlines with the traced ones by fitting ellipses to both
+void printShapeEvaluation()
+{
+	auto stats = [](const std::vector<std::vector<icVector2>>& cs, double& meanD, double& sdD, double& meanEI)
+	{
+		double s = 0, s2 = 0, ei = 0;
+		int n = 0;
+		for (const auto& c : cs)
+		{
+			Ellipse e = fitEllipse(c, 0.01, 1500);
+			double d = e.a + e.b;
+			s += d; s2 += d * d; ei += (e.a > 0 ? e.b / e.a : 0); n++;
+		}
+		meanD = n ? s / n : 0;
+		sdD = (n > 1) ? std::sqrt(std::max(0.0, (s2 - n * meanD * meanD) / (n - 1))) : 0;
+		meanEI = n ? ei / n : 0;
+	};
+	// roughness: RMS distance from the outline to its own fitted ellipse
+	auto roughness = [](const std::vector<std::vector<icVector2>>& cs)
+	{
+		double s = 0;
+		for (const auto& c : cs) s += fitEllipse(c, 0.01, 1500).rmsError;
+		return cs.empty() ? 0.0 : s / cs.size();
+	};
+	std::vector<std::vector<icVector2>> inputs;
+	for (const TracedVirion& v : virion_set.virions) inputs.push_back(v.alignedOutline);
+
+	printf("Step 3: shape model from %d outlines (%d with augmented copies), %d angles, 16 control points\n",
+		(int)inputs.size(), (int)shape_model.augmented().size(), shape_model.angles());
+	printf("%-34s %9s %7s %7s %10s\n", "", "diameter", "sd", "b/a", "rough(nm)");
+	double d, sd, ei;
+	stats(inputs, d, sd, ei);
+	printf("%-34s %9.1f %7.1f %7.3f %10.2f\n", "traced (n = 7)", d, sd, ei, roughness(inputs));
+	const double rhos[] = { 0.0, 0.8 };
+	const char* names[] = { "generated, paper (n = 200)", "generated, correlated 0.8 (n = 200)" };
+	for (int m = 0; m < 2; m++)
+	{
+		std::vector<std::vector<icVector2>> many;
+		std::mt19937 rng(12345);
+		for (int i = 0; i < 200; i++) many.push_back(shape_model.sample(rng, 16, 200, rhos[m]));
+		stats(many, d, sd, ei);
+		printf("%-34s %9.1f %7.1f %7.3f %10.2f\n", names[m], d, sd, ei, roughness(many));
+	}
+	printf("diameter = a + b of the fitted ellipse (nm); rough = RMS distance to that ellipse\n\n");
 }

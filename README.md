@@ -53,13 +53,34 @@ Press `g` to cycle through the views (the fit table is printed in the console):
 
 How it works (`ellipse_fit.cpp`, `virion_set.cpp`): every `*_outlines.txt` listed in `images.txt` is loaded and converted to nm (y up) with that image's scale, each outline is resampled to 200 evenly spaced points, and an ellipse is fitted by minimizing Eq. 2 of the paper (two focal points + semi-major length, L2 regularizer, gradient descent). The paper's initialization (foci at +-amax/2 on the x axis) is also tried rotated by 45, 90 and 135 degrees, and the best fit is kept. Outlines and spikes are then translated by -center and rotated by -theta.
 
+## Step 3: shape model (new outlines)
+
+Keep pressing `g`: after the two Step 2 views come
+
+3. **Shape model**: the 7 aligned outlines plus their 3 augmented copies each (gray), the smallest/largest radius at each angle (dashed), the per-angle mean (black), and 8 generated outlines (colors).
+4. **Generated outlines**: the 8 generated outlines in a grid.
+
+`j` generates 8 new outlines. `J` switches between the paper's sampling and our correlated variant.
+
+How it works (`shape_model.cpp`): each aligned outline gets 3 augmented copies (rotated by pi, and both flipped through the x axis), so 28 contours. For each of 360 angles a ray from the origin is intersected with all 28 contours, giving a mean, standard deviation, minimum and maximum radius. A new outline samples one radius at each of 16 control angles from the normal distribution truncated to [min, max] (rejection sampling), and a closed Catmull-Rom spline through the 16 points gives a smooth outline.
+
+The paper samples every angle independently. Our variant (`J`, correlation 0.8) gives each outline one shared size factor plus small per-angle noise: z_i = sqrt(0.8) Z + sqrt(0.2) e_i, radius = mean + sd z_i, clamped to [min, max]. Comparison printed in the console (ellipse fitted to each outline):
+
+| | diameter (nm) | sd | b/a | roughness (nm) |
+|---|---|---|---|---|
+| traced (n = 7) | 94.4 | 16.3 | 0.936 | 0.94 |
+| generated, paper (n = 200) | 97.7 | 2.9 | 0.825 | 3.66 |
+| generated, correlated 0.8 (n = 200) | 96.5 | 12.0 | 0.899 | 2.02 |
+
+Independent sampling averages out the overall size (sd 2.9 vs 16.3 nm) and adds bumps; the shared factor keeps the size spread and gives smoother, rounder outlines.
+
 ## Pipeline and code
 
 | Step | What it does | Files | Owner |
 |---|---|---|---|
 | 1. Trace outlines | Click around 5-10 virions on a cryo-EM image, mark spikes | `learnply/outline.h/.cpp`, `learnply/trace_view.h/.cpp` | Minh |
 | 2. Fit and align | Fit an ellipse to each outline, rotate them into the same position | `learnply/ellipse_fit.h/.cpp`, `learnply/virion_set.h/.cpp` | Minh |
-| 3. Learn the shape | Per-angle statistics, sample new outlines | `learnply/shape_model.h/.cpp` | Minh |
+| 3. Learn the shape | Per-angle statistics, sample new outlines (paper + correlated variant) | `learnply/shape_model.h/.cpp` | Minh |
 | 4. Inflate to 3D | Mask + Gaussian cascade height field, 3D mesh | `learnply/inflate.h/.cpp` | Minh |
 | 5. Place spikes | Sphere baseline, spacing and direction rules, overlap checks | `learnply/spikes.h/.cpp` | Husain |
 | Viewer | Keys, picking, drawing, color maps | `learnply/learnply.cpp` | Both |

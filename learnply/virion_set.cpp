@@ -191,3 +191,71 @@ void VirionSet::drawAligned(double cx, double cy, double worldPerNm) const
 	}
 	glPopAttrib();
 }
+
+// ---------------------------------------------------------------- Step 3
+
+void drawShapeModel(const ShapeModel& model, const std::vector<std::vector<icVector2>>& generated,
+	double cx, double cy, double s)
+{
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_LINE_BIT);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_DEPTH_TEST);
+
+	glLineWidth(1.0f);
+	glColor3f(0.82f, 0.82f, 0.82f);  // inputs and their augmented copies
+	for (const std::vector<icVector2>& c : model.augmented()) lineLoop(c, cx, cy, s);
+
+	glEnable(GL_LINE_STIPPLE);
+	glLineStipple(2, 0x00FF);
+	glLineWidth(1.5f);
+	glColor3f(0.45f, 0.45f, 0.45f);  // smallest / largest radius seen at each angle
+	lineLoop(model.minContour(), cx, cy, s);
+	lineLoop(model.maxContour(), cx, cy, s);
+	glDisable(GL_LINE_STIPPLE);
+
+	glLineWidth(2.5f);
+	for (size_t i = 0; i < generated.size(); i++)
+	{
+		const float* col = kColors[i % kNumColors];
+		glColor3f(col[0], col[1], col[2]);
+		lineLoop(generated[i], cx, cy, s);
+	}
+
+	glLineWidth(3.0f);
+	glColor3f(0.0f, 0.0f, 0.0f);  // per-angle mean
+	lineLoop(model.meanContour(), cx, cy, s);
+	glPopAttrib();
+}
+
+void drawContourGrid(const std::vector<std::vector<icVector2>>& contours,
+	double cx, double cy, double cellSize, double s)
+{
+	const int n = (int)contours.size();
+	if (n == 0) return;
+	const int cols = (n <= 4) ? n : (n + 1) / 2;
+	const int rows = (n + cols - 1) / cols;
+
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_LINE_BIT);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_DEPTH_TEST);
+	glLineWidth(2.5f);
+	for (int i = 0; i < n; i++)
+	{
+		int r = i / cols, c = i % cols;
+		double ox = cx + (c - (cols - 1) * 0.5) * cellSize;
+		double oy = cy - (r - (rows - 1) * 0.5) * cellSize;
+		const float* col = kColors[i % kNumColors];
+		glColor3f(col[0], col[1], col[2]);
+		lineLoop(contours[i], ox, oy, s);
+		// small cross at the origin
+		double t = 0.04 * cellSize;
+		glLineWidth(1.0f);
+		glColor3f(0.6f, 0.6f, 0.6f);
+		glBegin(GL_LINES);
+		glVertex3d(ox - t, oy, 0); glVertex3d(ox + t, oy, 0);
+		glVertex3d(ox, oy - t, 0); glVertex3d(ox, oy + t, 0);
+		glEnd();
+		glLineWidth(2.5f);
+	}
+	glPopAttrib();
+}
