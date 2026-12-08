@@ -74,6 +74,19 @@ The paper samples every angle independently. Our variant (`J`, correlation 0.8) 
 
 Independent sampling averages out the overall size (sd 2.9 vs 16.3 nm) and adds bumps; the shared factor keeps the size spread and gives smoother, rounder outlines.
 
+## Step 4: 3D virion body
+
+Keep pressing `g`: after the Step 3 views come
+
+5. **3D body**: the inflated virion, lit, with its outline at z = 0 (orange). Right drag rotates. It starts tilted by 60 degrees.
+6. **Depth image**: the height field after the Gaussian cascade (white = 1), with the outline.
+
+Keys in these views: `f` chooses the outline to inflate (generated #1, then each traced virion), `+` / `-` change the flatness index FI = d3/d2 (default 1.0), `y` colors the surface by height (rainbow), `Y` shows the triangle edges, `P` saves the mesh to `data/virion_body.ply` (nm, with normals). `j` makes new outlines and rebuilds the body.
+
+How it works (`inflate.cpp`, paper Section 4.2): the outline is filled into a 256 x 256 mask (1 inside, 0 outside), blurred with Gaussians of radius 32, 16, 8, 4, 2, 1 pixels (sigma = radius / 2), multiplying by the mask after each pass. We scale the result so its peak is 1, so the body is exactly d3 thick. A sphere with 5120 nearly equal triangles (subdivided icosahedron) is projected onto z = 0, stretched radially onto the outline, and every vertex gets z = +-(d3 / 2) * depth(x, y). d1 and d2 come from the ellipse fitted to the outline; d3 = FI * d2. The console prints d1, d2, d3, EI, FI, surface area and volume.
+
+The mesh (`TriMesh`: vertices, outward unit normals, triangles) is the input for spike placement (`spikes.h`).
+
 ## Pipeline and code
 
 | Step | What it does | Files | Owner |
@@ -81,7 +94,7 @@ Independent sampling averages out the overall size (sd 2.9 vs 16.3 nm) and adds 
 | 1. Trace outlines | Click around 5-10 virions on a cryo-EM image, mark spikes | `learnply/outline.h/.cpp`, `learnply/trace_view.h/.cpp` | Minh |
 | 2. Fit and align | Fit an ellipse to each outline, rotate them into the same position | `learnply/ellipse_fit.h/.cpp`, `learnply/virion_set.h/.cpp` | Minh |
 | 3. Learn the shape | Per-angle statistics, sample new outlines (paper + correlated variant) | `learnply/shape_model.h/.cpp` | Minh |
-| 4. Inflate to 3D | Mask + Gaussian cascade height field, 3D mesh | `learnply/inflate.h/.cpp` | Minh |
+| 4. Inflate to 3D | Mask + Gaussian cascade height field, inflated sphere mesh with normals | `learnply/inflate.h/.cpp` | Minh |
 | 5. Place spikes | Sphere baseline, spacing and direction rules, overlap checks | `learnply/spikes.h/.cpp` | Husain |
 | Viewer | Keys, picking, drawing, color maps | `learnply/learnply.cpp` | Both |
 

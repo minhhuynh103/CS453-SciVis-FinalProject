@@ -1,5 +1,4 @@
 #include "spikes.h"
-#include "polyhedron.h"
 
 std::vector<Spike> placeOnSphere(int count, double radius, double minDist, unsigned seed)
 {
@@ -7,7 +6,7 @@ std::vector<Spike> placeOnSphere(int count, double radius, double minDist, unsig
 	return {};
 }
 
-std::vector<Spike> placeOnMesh(Polyhedron* mesh, int count, double minDist, unsigned seed)
+std::vector<Spike> placeOnMesh(const TriMesh& mesh, int count, double minDist, unsigned seed)
 {
 	// TODO: pick triangles by area / histogram weight, random point inside, normal as direction
 	return {};
