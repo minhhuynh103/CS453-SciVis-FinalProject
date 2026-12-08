@@ -1,0 +1,69 @@
+CS 553 term project results (2026-12-08 07:52)
+Shape and spike visualization of SARS-CoV-2 (Nguyen et al., IEEE TVCG 2021)
+
+== Data (Step 1)
+virion               nm/pixel   points  spikes
+ke2020_fig1b_1          1.000       19       8
+ke2020_fig1b_2          1.000       18       8
+ke2020_fig1b_3          1.000       20       8
+ke2020_fig1b_4          1.000       17       6
+ke2020_ed2c_1           0.926       18       6
+ke2020_ed2c_2           0.926       17       9
+ke2020_ed2c_3           0.926       19      16
+7 virions, 61 spikes marked (8.7 per virion)
+
+== Settings
+outlines resampled to 200 points; ellipse fit: Eq. 2, lambda = 0.01, 4 starting orientations
+shape model: 3 augmented copies per outline, 360 angles, 16 control points, Catmull-Rom; correlated variant rho = 0.8
+inflation: 256 x 256 depth image, Gaussian radii 32,16,8,4,2,1 px (sigma = radius/2), peak scaled to 1, 5120-triangle sphere, FI = 1.00
+
+== Step 2: ellipse fit
+
+Step 2: ellipse fit (nm)
+virion                  2a      2b       a       b    b/a   theta    rms spikes
+ke2020_fig1b_1        87.0    83.1    43.5    41.5  0.955   -21.2   0.79      8
+ke2020_fig1b_2        81.5    75.9    40.8    38.0  0.931   -19.7   0.68      8
+ke2020_fig1b_3        92.2    89.9    46.1    45.0  0.976   -75.8   0.71      8
+ke2020_fig1b_4        78.9    77.0    39.5    38.5  0.976   -64.4   0.47      6
+ke2020_ed2c_1         98.8    92.5    49.4    46.3  0.937   -71.7   0.70      6
+ke2020_ed2c_2        132.8   106.8    66.4    53.4  0.804   -89.8   2.46      9
+ke2020_ed2c_3        114.4   111.0    57.2    55.5  0.970    86.1   0.76     16
+mean diameter (a + b): 94.4 nm, sd 16.3 nm; mean b/a (elongation index): 0.936; n = 7
+theta = major-axis angle in the image (degrees, y up); rms = fit error
+
+== Step 3: shape model
+Step 3: shape model from 7 outlines (28 with augmented copies), 360 angles, 16 control points
+                                    diameter      sd     b/a  rough(nm)
+traced (n = 7)                          94.4    16.3   0.936       0.94
+generated, paper (n = 200)              97.9     3.1   0.827       3.66
+generated, correlated 0.8 (n = 200)      95.1    12.7   0.900       1.96
+diameter = a + b of the fitted ellipse (nm); rough = RMS distance to that ellipse
+
+== Step 4: 3D bodies (FI = 1.00)
+Step 4: 3D body from ke2020_fig1b_1
+  d1 = 87.0 nm, d2 = 83.1 nm, d3 = 83.1 nm, EI = d2/d1 = 0.955, FI = d3/d2 = 1.00
+  mesh: 2562 vertices, 5120 triangles; surface 27093 nm^2, volume 398641 nm^3 (sphere of the same volume: d = 91.3 nm)
+Step 4: 3D body from ke2020_fig1b_2
+  d1 = 81.5 nm, d2 = 75.9 nm, d3 = 75.9 nm, EI = d2/d1 = 0.931, FI = d3/d2 = 1.00
+  mesh: 2562 vertices, 5120 triangles; surface 23038 nm^2, volume 312326 nm^3 (sphere of the same volume: d = 84.2 nm)
+Step 4: 3D body from ke2020_fig1b_3
+  d1 = 92.2 nm, d2 = 89.9 nm, d3 = 89.9 nm, EI = d2/d1 = 0.976, FI = d3/d2 = 1.00
+  mesh: 2562 vertices, 5120 triangles; surface 31361 nm^2, volume 496023 nm^3 (sphere of the same volume: d = 98.2 nm)
+Step 4: 3D body from ke2020_fig1b_4
+  d1 = 78.9 nm, d2 = 77.0 nm, d3 = 77.0 nm, EI = d2/d1 = 0.976, FI = d3/d2 = 1.00
+  mesh: 2562 vertices, 5120 triangles; surface 22972 nm^2, volume 311174 nm^3 (sphere of the same volume: d = 84.1 nm)
+Step 4: 3D body from ke2020_ed2c_1
+  d1 = 98.8 nm, d2 = 92.5 nm, d3 = 92.5 nm, EI = d2/d1 = 0.937, FI = d3/d2 = 1.00
+  mesh: 2562 vertices, 5120 triangles; surface 33931 nm^2, volume 560004 nm^3 (sphere of the same volume: d = 102.3 nm)
+Step 4: 3D body from ke2020_ed2c_2
+  d1 = 132.8 nm, d2 = 106.8 nm, d3 = 106.8 nm, EI = d2/d1 = 0.804, FI = d3/d2 = 1.00
+  mesh: 2562 vertices, 5120 triangles; surface 49420 nm^2, volume 978279 nm^3 (sphere of the same volume: d = 123.2 nm)
+Step 4: 3D body from ke2020_ed2c_3
+  d1 = 114.4 nm, d2 = 111.0 nm, d3 = 111.0 nm, EI = d2/d1 = 0.970, FI = d3/d2 = 1.00
+  mesh: 2562 vertices, 5120 triangles; surface 47876 nm^2, volume 937024 nm^3 (sphere of the same volume: d = 121.4 nm)
+Step 4: 3D body from generated outline (paper sampling, seed 12345)
+  d1 = 108.1 nm, d2 = 84.9 nm, d3 = 84.9 nm, EI = d2/d1 = 0.785, FI = d3/d2 = 1.00
+  mesh: 2562 vertices, 5120 triangles; surface 32212 nm^2, volume 483326 nm^3 (sphere of the same volume: d = 97.4 nm)
+Step 4: 3D body from generated outline (correlated 0.8, seed 12345)
+  d1 = 102.8 nm, d2 = 87.8 nm, d3 = 87.8 nm, EI = d2/d1 = 0.854, FI = d3/d2 = 1.00
+  mesh: 2562 vertices, 5120 triangles; surface 32443 nm^2, volume 517970 nm^3 (sphere of the same volume: d = 99.6 nm)
