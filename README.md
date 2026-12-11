@@ -87,6 +87,40 @@ How it works (`inflate.cpp`, paper Section 4.2): the outline is filled into a 25
 
 The mesh (`TriMesh`: vertices, outward unit normals, triangles) is the input for spike placement (`spikes.h`).
 
+## Step 5: spike inspection
+
+Run these commands from the repository folder in a Visual Studio Developer PowerShell.
+
+```powershell
+cmake -S . -B build -A x64
+cmake --build build --config Release
+.\build\Release\learnply.exe
+```
+
+FreeGLUT and GLEW are bundled. To use Debug, replace `Release` in both commands after configuration. The macOS/Linux commands and dependency requirements are listed under **Build and run** above.
+
+- Press `F1` after starting the viewer to open the **sphere baseline**. The default request is 72 spikes at a minimum base spacing of 14% of the surface radius.
+- From a fresh launch, press `g` five times to build the **inflated body**, then press `F1` to inspect it with spikes. To select a different body, return to the original viewer with `F1`, use `f`, and reopen spike inspection.
+- The default viewer uses the bundled `data/fun_shapes/simple_quad.ply` and `data/cryoem/paper_fig3.png`. The 3D body and real spike-mark view use the scales in `data/cryoem/images.txt` and the corresponding `*_outlines.txt` files. With a selected traced body, the histogram uses that virion's aligned marks. With the generated body or sphere, it pools the loaded outlines. The sphere can run before the outlines are loaded, with a labeled synthetic example for the mark histogram.
+
+| Control | Action in spike inspection |
+|---|---|
+| `F1` | Open or close spike inspection |
+| `F2` | Switch between the sphere and the built 3D body |
+| `F3` / `F4` | Decrease / increase the requested spike count by 12, from 0 to 1,200 |
+| `F6` / `F7` | Decrease / increase minimum spacing by 2 percentage points, from 0% to 100% of the radius |
+| `F8` | Show / hide the density color map and legend |
+| `F9` | Show / hide the synthetic spike glyphs |
+| `F11` | Reset spike settings and the inspection camera |
+| `F12` | Switch between surface patch density and the projected image-mark histogram, and show the map |
+| Right drag / left drag | Rotate / pan |
+| Mouse wheel or `Up` / `Down` | Zoom |
+| Lowercase `r` | Reset the camera |
+| Middle-click | Open the menu for the spike settings above |
+| `Esc` | Exit the application |
+
+The status line gives the placed and requested counts. An infeasible request can return fewer spikes when the placement search reaches its limit. Surface density is shown in spikes per square model unit (sphere) or spikes per square nanometer (inflated body). The projected image histogram uses marks per radian from the 2D annotations. Closing spike inspection restores the previous viewer and camera.
+
 ## Results file
 
 Press `R` (any time after start) to write every number for the report to `data/results.txt`: the traced data (scale, points, spikes per virion), the settings, the Step 2 fit table, the Step 3 comparison, and the Step 4 body measurements for all 7 traced virions and one generated outline per sampling method (fixed seed, so the numbers repeat).
